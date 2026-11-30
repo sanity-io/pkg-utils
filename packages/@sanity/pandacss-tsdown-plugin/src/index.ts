@@ -330,7 +330,9 @@ export interface PandacssPluginApi {
   setBuildContext(context: BuildContext): void
   /**
    * Why `inject` added the CSS import to each output chunk it injected into, keyed by the
-   * absolute path of the chunk's output file. Read by `@sanity/tsdown-config`'s
+   * absolute path of the chunk's output file as `renderChunk` sees it (with hash placeholders,
+   * like rolldown's `preliminaryFileName`); chunk names in `chunks` are relative to the output
+   * directory in the same form. Read by `@sanity/tsdown-config`'s
    * `DEBUG=sanity:side-effects` report.
    */
   readonly cssInjections: ReadonlyMap<string, CssInjection>
