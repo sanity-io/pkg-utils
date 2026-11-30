@@ -1,0 +1,254 @@
+import path from 'node:path'
+import {createDebug} from 'obug'
+import type {Rolldown, TsdownPlugin} from 'tsdown'
+import type {SideEffectReason} from './sideEffects.ts'
+
+/**
+ * `DEBUG=sanity:side-effects` reports why each `package.json#sideEffects` entry was listed, and
+ * why a CSS import was injected into each chunk that got one.
+ */
+export const debugSideEffects = createDebug('sanity:side-effects')
+
+/**
+ * Why a CSS import was injected into an entry chunk, as recorded by the plugin that injected it
+ * (`sanity-css-node-compat`, or `pandacss` from `@sanity/pandacss-tsdown-plugin`) on its
+ * `api.cssInjections`.
+ */
+export interface CssInjection {
+  plugin: string
+  specifier: string
+  /** The output chunks from the injected entry chunk to the chunk holding `moduleId`. */
+  chunks: string[]
+  moduleId: string
+}
+
+interface CssInjectionsApi {
+  cssInjections: ReadonlyMap<string, CssInjection>
+}
+
+/** Module ids from an entry module down to a module; `dynamic` marks a dynamic import edge. */
+type ModuleChain = {id: string; dynamic: boolean}[]
+
+interface ChunkProvenance {
+  isEntry: boolean
+  /** The CSS imports the chunk's modules make that no chunk bundles, so they stay imports. */
+  cssImports: {id: string; chain: ModuleChain}[]
+  injections: {injection: CssInjection; chain: ModuleChain}[]
+  /** From an entry module to the chunk's facade (or first) module. */
+  chain: ModuleChain
+}
+
+/** Matches CSS module ids, with or without a query. */
+const RE_CSS_ID = /\.css(?:\?|$)/
+const RE_DTS = /\.d\.[cm]?ts$/
+
+/**
+ * Keyed by absolute output path. Module-level so a host running several builds into one
+ * `outDir` in one process (the `@sanity/pkg-utils` waterfall) can explain files an earlier
+ * build emitted.
+ */
+const provenance = new Map<string, ChunkProvenance>()
+/** The last report per `package.json`: dual-format builds run `build:done` once per format. */
+const lastReports = new Map<string, string>()
+
+/**
+ * Records, for every emitted chunk, where its CSS imports come from in the module graph. Only
+ * registered when `sanity:side-effects` is enabled.
+ */
+export function sideEffectsDebugPlugin(): TsdownPlugin {
+  let injectors: CssInjectionsApi[] = []
+  return {
+    name: 'sanity:side-effects-debug',
+    async options(inputOptions) {
+      injectors = (await flattenPlugins(inputOptions.plugins)).flatMap((plugin) =>
+        isCssInjectionsApi(plugin.api) ? [plugin.api] : [],
+      )
+    },
+    generateBundle: {
+      order: 'post',
+      handler(outputOptions, bundle) {
+        const getModuleInfo = (id: string) => this.getModuleInfo(id)
+        const chunks = Object.values(bundle).filter(
+          (output): output is Rolldown.OutputChunk =>
+            output.type === 'chunk' && !output.name.endsWith('.d') && !RE_DTS.test(output.fileName),
+        )
+        const bundled = new Set(chunks.flatMap((chunk) => chunk.moduleIds))
+        for (const chunk of chunks) {
+          const file = path.resolve(outputOptions.dir ?? '', chunk.fileName)
+          const cssImports: ChunkProvenance['cssImports'] = []
+          for (const id of chunk.moduleIds) {
+            const info = getModuleInfo(id)
+            if (!info) continue
+            for (const imported of [...info.importedIds, ...info.dynamicallyImportedIds]) {
+              if (!RE_CSS_ID.test(imported) || bundled.has(imported)) continue
+              cssImports.push({
+                id: imported,
+                chain: [
+                  ...importerChain(getModuleInfo, id),
+                  {id: imported, dynamic: info.dynamicallyImportedIds.includes(imported)},
+                ],
+              })
+            }
+          }
+          const injections = injectors.flatMap(({cssInjections}) => {
+            const injection = cssInjections.get(file)
+            return injection
+              ? [
+                  {
+                    injection,
+                    chain: importerChain(
+                      getModuleInfo,
+                      injection.moduleId,
+                      chunk.facadeModuleId ?? undefined,
+                    ),
+                  },
+                ]
+              : []
+          })
+          const ownModule = chunk.facadeModuleId ?? chunk.moduleIds.at(-1)
+          provenance.set(file, {
+            isEntry: chunk.isEntry,
+            cssImports,
+            injections,
+            chain: ownModule === undefined ? [] : importerChain(getModuleInfo, ownModule),
+          })
+        }
+      },
+    },
+  }
+}
+
+/**
+ * Logs the report for one `collectSideEffects` result, unless it is the same as the last one
+ * logged for the package.
+ */
+export function reportSideEffects(options: {
+  packageJsonPath: string
+  packageName: string | undefined
+  reasons: ReadonlyMap<string, SideEffectReason>
+}): void {
+  const report = formatSideEffectsReport(options)
+  if (lastReports.get(options.packageJsonPath) === report) return
+  lastReports.set(options.packageJsonPath, report)
+  debugSideEffects('%s', report)
+}
+
+function formatSideEffectsReport(options: {
+  packageJsonPath: string
+  packageName: string | undefined
+  reasons: ReadonlyMap<string, SideEffectReason>
+}): string {
+  const {packageJsonPath, packageName, reasons} = options
+  const packageRoot = path.dirname(packageJsonPath)
+  const display = (id: string): string => displayModuleId(id, packageRoot)
+  const formatChain = (chain: ModuleChain): string =>
+    chain
+      .map(({id, dynamic}, index) =>
+        index === 0 ? display(id) : `${dynamic ? ' -> import() ' : ' -> '}${display(id)}`,
+      )
+      .join('')
+
+  const entries = [...reasons].toSorted(([a], [b]) => a.localeCompare(b))
+  const lines = [
+    `sideEffects of ${packageName ?? path.basename(packageRoot)}: ${entries.length === 0 ? 'false' : `${entries.length} file${entries.length === 1 ? '' : 's'}`}`,
+  ]
+  for (const [file, reason] of entries) {
+    const chunk = provenance.get(path.resolve(packageRoot, file))
+    lines.push(
+      `  ${file}${chunk && !chunk.isEntry && reason.kind !== 'css-asset' ? '  [HASHED CHUNK: shared chunk, not an entry]' : ''}`,
+    )
+    switch (reason.kind) {
+      case 'css-asset':
+        lines.push('    reason: a CSS asset')
+        break
+      case 'css-js-chunk':
+        lines.push('    reason: a vanilla-extract-style `.css.js` chunk (its file name)')
+        if (chunk?.chain.length) lines.push(`      ${formatChain(chunk.chain)}`)
+        break
+      case 'css-import':
+        for (const specifier of reason.specifiers) {
+          const injections = chunk?.injections.filter(
+            ({injection}) => injection.specifier === specifier,
+          )
+          if (injections?.length) {
+            for (const {injection, chain} of injections) {
+              lines.push(
+                `    reason: imports "${specifier}", injected by ${injection.plugin}: the entry chunk reaches a module with styles${injection.chunks.length > 1 ? ` through ${injection.chunks.join(' -> ')}` : ''}`,
+              )
+              lines.push(`      ${formatChain(chain)}`)
+            }
+            continue
+          }
+          lines.push(`    reason: imports "${specifier}", kept from the source`)
+          if (!chunk) {
+            lines.push('      (no module info: the file was not emitted by this build)')
+            continue
+          }
+          const matching = chunk.cssImports.filter(({id}) => cssImportMatches(id, specifier))
+          for (const {chain} of matching.length > 0 ? matching : chunk.cssImports) {
+            lines.push(`      ${formatChain(chain)}`)
+          }
+        }
+        break
+      default:
+        reason satisfies never
+    }
+  }
+  return lines.join('\n')
+}
+
+/** Whether a module's resolved CSS import id is what the emitted code imports as `specifier`. */
+function cssImportMatches(id: string, specifier: string): boolean {
+  if (id === specifier) return true
+  const bare = specifier.replace(/^(?:\.\.?\/)+/, '')
+  return id.replaceAll('\\', '/').endsWith(`/${bare}`)
+}
+
+function displayModuleId(id: string, packageRoot: string): string {
+  const plain = id.replace(/^\0/, '')
+  if (!path.isAbsolute(plain)) return plain
+  return path.relative(packageRoot, plain).replaceAll('\\', '/')
+}
+
+/**
+ * The shortest importer chain from `target` (or else any entry module) down to `moduleId`, or
+ * just `moduleId` when no importer leads there.
+ */
+function importerChain(
+  getModuleInfo: (id: string) => Rolldown.ModuleInfo | null,
+  moduleId: string,
+  target?: string,
+): ModuleChain {
+  // Each module maps to the module it imports on the way down to `moduleId`
+  const next = new Map<string, {id: string; dynamic: boolean} | null>([[moduleId, null]])
+  const queue = [moduleId]
+  for (const id of queue) {
+    const info = getModuleInfo(id)
+    if (target === undefined ? info?.isEntry : id === target) {
+      const chain: ModuleChain = [{id, dynamic: false}]
+      for (let edge = next.get(id); edge; edge = next.get(edge.id)) chain.push(edge)
+      return chain
+    }
+    for (const [importers, dynamic] of [
+      [info?.importers ?? [], false],
+      [info?.dynamicImporters ?? [], true],
+    ] as const) {
+      for (const importer of importers) {
+        if (next.has(importer)) continue
+        next.set(importer, {id, dynamic})
+        queue.push(importer)
+      }
+    }
+  }
+  return [{id: moduleId, dynamic: false}]
+}
+
+function isCssInjectionsApi(api: unknown): api is CssInjectionsApi {
+  return typeof api === 'object' && api !== null && 'cssInjections' in api
+}
+
+async function flattenPlugins(plugins: unknown): Promise<{api?: unknown}[]> {
+  const resolved: unknown = await plugins
+  if (Array.isArray(resolved)) return (await Promise.all(resolved.map(flattenPlugins))).flat()
+  return typeof resolved === 'object' && resolved !== null ? [resolved] : []
+}

@@ -8,6 +8,7 @@ import {
   cssShimFileName,
   cssShimSource,
 } from './cssShimFileName.ts'
+import type {CssInjection} from './sideEffectsDebug.ts'
 
 /**
  * Matches the module ids `@tsdown/css` treats as stylesheets, so this plugin can tell which
@@ -69,6 +70,7 @@ export function cssNodeCompatPlugin(options: CssNodeCompatPluginOptions = {}): T
    * output format with a shared plugin instance, so the set is append-only.
    */
   const cssModuleIds = new Set<string>()
+  const cssInjections = new Map<string, CssInjection>()
   /** The package name, for the self-referential CSS import. */
   let packageName: string | undefined
 
@@ -78,6 +80,7 @@ export function cssNodeCompatPlugin(options: CssNodeCompatPluginOptions = {}): T
 
   return {
     name: 'sanity-css-node-compat',
+    api: {cssInjections},
 
     // Injection prepends the import through rolldown's native MagicString
     // (`meta.magicString`), which keeps sourcemaps intact.
@@ -164,17 +167,21 @@ export function cssNodeCompatPlugin(options: CssNodeCompatPluginOptions = {}): T
       // through an imported chunk still needs the import. With `splitting` each chunk's CSS
       // goes to its own file, so only the chunk's own modules count - the same condition
       // `@tsdown/css` uses for its relative injection.
-      const hasStyles = splitting
-        ? chunk.moduleIds.some((id) => cssModuleIds.has(id))
-        : chunkHasStyles(chunk, meta.chunks, cssModuleIds)
-      if (!hasStyles) return undefined
+      const styles = splitting
+        ? findOwnStyledModule(chunk, cssModuleIds)
+        : findStyledModule(chunk, meta.chunks, cssModuleIds)
+      if (!styles) return undefined
 
       const cssFileName = cssFileNameFor(chunk.fileName)
-      const specifier = JSON.stringify(
-        exportsCss
-          ? `${resolvePackageName()}/${cssFileName}`
-          : relativeImportPath(chunk.fileName, cssFileName),
-      )
+      const importPath = exportsCss
+        ? `${resolvePackageName()}/${cssFileName}`
+        : relativeImportPath(chunk.fileName, cssFileName)
+      cssInjections.set(path.resolve(outputOptions.dir ?? '', chunk.fileName), {
+        plugin: 'sanity-css-node-compat',
+        specifier: importPath,
+        ...styles,
+      })
+      const specifier = JSON.stringify(importPath)
       const statement = format === 'cjs' ? `require(${specifier});\n` : `import ${specifier};\n`
 
       const {magicString} = meta
@@ -240,25 +247,44 @@ function relativeImportPath(chunkFileName: string, cssFileName: string): string 
   return relativePath.startsWith('.') ? relativePath : `./${relativePath}`
 }
 
-/** Whether a chunk (or any chunk it imports, transitively) contains stylesheet modules. */
-function chunkHasStyles(
-  chunk: {fileName: string; moduleIds: string[]; imports: string[]; dynamicImports: string[]},
-  chunks: Record<
-    string,
-    {fileName: string; moduleIds: string[]; imports: string[]; dynamicImports: string[]}
-  >,
+interface ChunkGraphNode {
+  fileName: string
+  moduleIds: string[]
+  imports: string[]
+  dynamicImports: string[]
+}
+
+type StyledModule = Pick<CssInjection, 'chunks' | 'moduleId'>
+
+/** A stylesheet module among the chunk's own modules, or `undefined`. */
+function findOwnStyledModule(
+  chunk: ChunkGraphNode,
   cssModuleIds: ReadonlySet<string>,
-): boolean {
+): StyledModule | undefined {
+  const moduleId = chunk.moduleIds.find((id) => cssModuleIds.has(id))
+  return moduleId === undefined ? undefined : {chunks: [chunk.fileName], moduleId}
+}
+
+/**
+ * A stylesheet module in the chunk or any chunk it imports (transitively), with the chunks
+ * leading to it — `undefined` when there is none.
+ */
+function findStyledModule(
+  chunk: ChunkGraphNode,
+  chunks: Record<string, ChunkGraphNode>,
+  cssModuleIds: ReadonlySet<string>,
+): StyledModule | undefined {
   const seen = new Set<string>()
-  const queue = [chunk]
+  const queue: {chunk: ChunkGraphNode; path: string[]}[] = [{chunk, path: [chunk.fileName]}]
   for (let current = queue.pop(); current; current = queue.pop()) {
-    if (seen.has(current.fileName)) continue
-    seen.add(current.fileName)
-    if (current.moduleIds.some((id) => cssModuleIds.has(id))) return true
-    for (const imported of [...current.imports, ...current.dynamicImports]) {
+    if (seen.has(current.chunk.fileName)) continue
+    seen.add(current.chunk.fileName)
+    const moduleId = current.chunk.moduleIds.find((id) => cssModuleIds.has(id))
+    if (moduleId !== undefined) return {chunks: current.path, moduleId}
+    for (const imported of [...current.chunk.imports, ...current.chunk.dynamicImports]) {
       const importedChunk = chunks[imported]
-      if (importedChunk) queue.push(importedChunk)
+      if (importedChunk) queue.push({chunk: importedChunk, path: [...current.path, imported]})
     }
   }
-  return false
+  return undefined
 }

@@ -1133,6 +1133,10 @@ snapshots:
 					"version": "3.3.1",
 				},
 				"lightningcss": "catalog:",
+				"obug": {
+					"specifier": "^3.0.0",
+					"version": "3.0.0",
+				},
 				"package-manager-detector": {
 					"specifier": "^1.9.0",
 					"version": "1.9.0",
@@ -1265,6 +1269,15 @@ snapshots:
 					"specifier": "^19.3.1",
 					"version": "19.3.1",
 				},
+			},
+		},
+
+		"packages/@sanity/tsdown-config/test/fixtures/shared-chunk-css-library": {
+			"dependencies": {
+				"dummy-side-effects": "workspace:*",
+			},
+			"devDependencies": {
+				"@tsdown/css": "catalog:",
 			},
 		},
 

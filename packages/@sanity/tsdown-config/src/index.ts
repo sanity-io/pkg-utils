@@ -13,7 +13,8 @@ import {
   type UserConfig,
 } from 'tsdown'
 import type {CssExportsOptions} from './cssExportsOptions.ts'
-import {collectSideEffects, writePackageSideEffects} from './sideEffects.ts'
+import {collectSideEffects, writePackageSideEffects, type SideEffectReason} from './sideEffects.ts'
+import {debugSideEffects, reportSideEffects, sideEffectsDebugPlugin} from './sideEffectsDebug.ts'
 import type {PackageTsdocOptions} from './tsdoc/types.ts'
 
 export type {
@@ -886,6 +887,8 @@ async function resolvePackageConfig(
     css = {...css, inject: false}
   }
 
+  if (sideEffects && debugSideEffects.enabled) plugins.push(sideEffectsDebugPlugin())
+
   if (bundleAnalyzer !== false) {
     // Lazy loaded, like `reactCompiler`, so `rolldown/experimental` is
     // only paid for when the option is enabled. `true` selects markdown — Rolldown's own
@@ -1166,11 +1169,16 @@ function createBuildDoneHooks(options: {
           return
         }
 
+        const reasons = debugSideEffects.enabled ? new Map<string, SideEffectReason>() : undefined
         const sideEffects = collectSideEffects({
           cwd: packageRoot,
           outDir: resolved.outDir,
           chunks,
+          reasons,
         })
+        if (reasons) {
+          reportSideEffects({packageJsonPath, packageName: resolved.pkg?.name, reasons})
+        }
         const changed = writePackageSideEffects({packageJsonPath, sideEffects})
         if (changed) {
           const summary =
