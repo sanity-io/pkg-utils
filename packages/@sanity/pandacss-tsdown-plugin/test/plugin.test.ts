@@ -505,7 +505,9 @@ describe('pandacssPlugin', () => {
   test('counts pattern, config recipe and `token()` calls as Panda styles', async () => {
     // Panda's parse report only counts `css()`/`cva()`/`sva()` calls and JSX, so an entry that
     // only calls a pattern, a config recipe or `token()` must still get the CSS import — also
-    // without the transform, whose rewrite would otherwise be the only sign of them
+    // without the transform, whose rewrite would otherwise be the only sign of them. The one
+    // exception: the transform inlines `token('colors.brand')` as the raw value (`"#f03e2f"`),
+    // so nothing in the output refers to the stylesheet any more
     for (const [file, className] of [
       ['pattern', '.gap_2'],
       ['recipe', '.button--tone_brand'],
@@ -521,7 +523,7 @@ describe('pandacssPlugin', () => {
         expect(
           entry.code.startsWith('import "./bundle.css";\n'),
           `${file}, transform: ${transform}`,
-        ).toBe(true)
+        ).toBe(!(file === 'token' && transform))
         if (!transform) {
           // The call stayed, so the generated runtime is bundled for it
           expect(
@@ -693,9 +695,61 @@ describe('pandacssPlugin', () => {
     }
   })
 
+  test('injects the CSS import only where the rendered code uses the stylesheet', async () => {
+    const cwd = copyFixture('usage')
+    const sources: Record<string, string> = {
+      'box.ts':
+        "import {css} from '#styled-system/css'\n\nexport const box: {root: string} = {root: css({display: 'flex'})}\n\nexport function boxLabel(): string {\n  return 'box'\n}\n",
+      'brand.ts':
+        "import {css} from '#styled-system/css'\n\nexport const brand: string = css({color: 'brand'})\n",
+      'tokens.ts':
+        "import {token} from '#styled-system/tokens'\n\nexport const brandVar: string = token.var('colors.brand')\n",
+      // A styled module used only for its other export renders no class names
+      'sizeonly.ts':
+        "import {boxLabel} from './box.ts'\n\nexport const label: string = boxLabel()\n",
+      // Rolldown inlines the class name into the importer, while `brand.ts` renders nothing
+      'inlined.ts': "import {brand} from './brand.ts'\n\nexport const title: string = brand\n",
+      'variable.ts':
+        "import {brandVar} from './tokens.ts'\n\nexport const fill: string = brandVar\n",
+      // The string equals a class name, but the module reaches nothing styled
+      'kind.ts': "export function kind(): string {\n  return 'display_flex'\n}\n",
+      'unrelated.ts':
+        "import {boxLabel} from './box.ts'\nimport {kind} from './kind.ts'\n\nexport const label: string = kind() + boxLabel()\n",
+    }
+    for (const [file, source] of Object.entries(sources)) {
+      writeFileSync(path.join(cwd, 'src', file), source)
+    }
+    const injected = async (entry: string, transform: boolean) => {
+      const bundle = await rolldown({
+        cwd,
+        input: path.join(cwd, 'src', entry),
+        plugins: [pandacssPlugin({cwd, inject: true, transform})],
+      })
+      try {
+        const {output} = await bundle.generate({format: 'esm'})
+        return findEntryChunk(output).code.startsWith('import "./bundle.css";\n')
+      } finally {
+        await bundle.close()
+      }
+    }
+    try {
+      expect(await injected('sizeonly.ts', true)).toBe(false)
+      expect(await injected('unrelated.ts', true)).toBe(false)
+      expect(await injected('inlined.ts', true)).toBe(true)
+      expect(await injected('variable.ts', true)).toBe(true)
+      // Without the transform the class names are computed at runtime, so any rendered code of a
+      // styled module counts
+      expect(await injected('sizeonly.ts', false)).toBe(true)
+    } finally {
+      rmSync(cwd, {recursive: true, force: true})
+    }
+  })
+
   test('emits the stylesheet an injected import loads, even when it ends up empty', async () => {
-    // Without tokens, globals or a preflight, `css({})` extracts nothing, while the module
-    // still counts as styled: the relative import must resolve to an (empty) file
+    // Without tokens, globals or a preflight, `css({})` extracts nothing. Rewritten, nothing in
+    // the output refers to the stylesheet, so neither the import nor the file is emitted. Left to
+    // the runtime, the module's class names aren't known at build time, so it still gets the
+    // import, which must resolve to an (empty) file.
     const cwd = copyFixture(
       'empty-stylesheet',
       `import {defineConfig, type Config} from '@pandacss/dev'\n\nexport default defineConfig({\n  presets: [],\n  preflight: false,\n  include: ['./src/**/*.ts'],\n  outdir: 'styled-system',\n  outExtension: 'js',\n  importMap: '#styled-system',\n} satisfies Config)\n`,
@@ -705,17 +759,28 @@ describe('pandacssPlugin', () => {
       "import {css} from '#styled-system/css'\n\nexport const empty: string = css({})\n",
     )
     try {
-      const bundle = await rolldown({
-        cwd,
-        input: path.join(cwd, 'src/index.ts'),
-        plugins: [pandacssPlugin({cwd, inject: true})],
-      })
-      try {
-        const {output} = await bundle.generate({format: 'esm'})
-        expect(findEntryChunk(output).code.startsWith('import "./bundle.css";\n')).toBe(true)
-        expect(findAsset(output, 'bundle.css').trim()).toBe('')
-      } finally {
-        await bundle.close()
+      for (const transform of [true, false]) {
+        const bundle = await rolldown({
+          cwd,
+          input: path.join(cwd, 'src/index.ts'),
+          plugins: [pandacssPlugin({cwd, inject: true, transform})],
+        })
+        try {
+          const {output} = await bundle.generate({format: 'esm'})
+          expect(
+            findEntryChunk(output).code.startsWith('import "./bundle.css";\n'),
+            `transform: ${transform}`,
+          ).toBe(!transform)
+          if (transform) {
+            expect(output.some((assetOrChunk) => assetOrChunk.fileName === 'bundle.css')).toBe(
+              false,
+            )
+          } else {
+            expect(findAsset(output, 'bundle.css').trim()).toBe('')
+          }
+        } finally {
+          await bundle.close()
+        }
       }
     } finally {
       rmSync(cwd, {recursive: true, force: true})

@@ -84,6 +84,28 @@ const ALL_LAYERS: StylesheetLayerName[] = ['reset', 'base', 'tokens', 'recipes',
 const RE_DTS = /\.d\.[cm]?ts$/
 
 /**
+ * Matches the selector list of a rule (the text before its `{`), skipping at-rule preludes
+ * (`@media (min-width: 40.5em)`, `@layer utilities`), whose numbers aren't class names.
+ */
+const RE_CSS_SELECTOR = /(?:^|[{};])\s*([^@{};\s][^{};]*)\{/g
+/** Matches a class selector, escapes included (`.hover\:c_red`, `.w_\[100px\]`, `.\31 0`). */
+const RE_CSS_CLASS =
+  /\.((?:\\[0-9a-fA-F]{1,6}\s?|\\[^0-9a-fA-F\n]|-?[_a-zA-Z\u00A0-\uFFFF])(?:\\[0-9a-fA-F]{1,6}\s?|\\[^0-9a-fA-F\n]|[\w\u00A0-\uFFFF-])*)/g
+/** Matches a CSS escape: a hex code point (with its optional trailing space) or an escaped character. */
+const RE_CSS_ESCAPE = /\\(?:([0-9a-fA-F]{1,6})\s?|(.))/g
+/** Matches a custom property declaration (`--colors-brand: #f03e2f`). */
+const RE_CSS_VARIABLE_DECLARATION = /(--[\w-]+)\s*:/g
+/** Matches a custom property name in rendered code (`var(--colors-brand)`). */
+const RE_CODE_VARIABLE = /--[\w-]+/g
+/**
+ * Splits rendered code into the runs a class name can be part of: class names never hold
+ * whitespace, so they are always delimited by it or by the quotes of the string literal they are
+ * in. Splitting the whole module, rather than parsing its string literals, keeps a stray quote in
+ * a comment from hiding the literals after it.
+ */
+const RE_CODE_DELIMITERS = /[\s"'`\\]+/
+
+/**
  * Matches the glob syntax {@link globToRegExp} leaves to Panda's own matcher: extglob groups
  * (`@(ts|tsx)`, `+(…)`, `!(…)`, …), negated classes (`[!a]`, `[^a]`) and brace ranges (`{1..3}`).
  */
@@ -340,7 +362,7 @@ export interface PandacssPluginApi {
 
 /**
  * Why a CSS import was injected into an entry chunk: the entry chunk, or a chunk it imports,
- * holds a module with styles.
+ * holds a module whose rendered code uses the stylesheet.
  * @public
  */
 export interface CssInjection {
@@ -353,8 +375,39 @@ export interface CssInjection {
    * {@link CssInjection.moduleId | `moduleId`}, as file names in the output directory.
    */
   chunks: string[]
-  /** The module with styles that made the entry chunk need the CSS. */
+  /**
+   * The module that made the entry chunk need the CSS: its rendered code uses a class or token
+   * variable of the stylesheet, or it computes class names at runtime (Panda's generated
+   * runtime, or styles the transform left to it).
+   */
   moduleId: string
+}
+
+/** The names the stylesheet defines, which rendered code that needs it refers to. */
+interface StylesheetNames {
+  /** Class names that can't hold any of {@link RE_CODE_DELIMITERS}, the common case. */
+  classes: Set<string>
+  /** The other class names, matched as substrings. */
+  otherClasses: string[]
+  /** The custom properties of the `tokens` layer (`--colors-brand`). */
+  variables: Set<string>
+}
+
+/** What `renderChunk` learned about one output, which it renders chunk by chunk. */
+interface OutputUsage {
+  names: StylesheetNames
+  /**
+   * The modules with styles and their (transitive) importers: rolldown only inlines a styled
+   * module's class names into the modules importing it, so other modules aren't scanned — a
+   * string that happens to equal a class name (`type: "button"`) doesn't count there.
+   */
+  candidates: Set<string>
+  /** The absolute path of Panda's generated directory (`styled-system`). */
+  generatedDir: string
+  /** Per chunk file name, the module using the stylesheet, or `null` when none does. */
+  chunks: Map<string, string | null>
+  /** Whether an import of the CSS file was injected into a chunk of the output. */
+  injected: boolean
 }
 
 /**
@@ -472,6 +525,14 @@ export function pandacssPlugin(options: Options = {}): PandacssPlugin {
    * output to decide which entry chunks import the CSS.
    */
   const pandaModules = new Set<string>()
+  /**
+   * The modules of {@link pandaModules} whose class names are computed at runtime, so their
+   * rendered code can't be checked for them: styles the transform left to the runtime, or the
+   * transform being disabled. Their chunks use the stylesheet whenever they render any code.
+   */
+  const runtimeStyledModules = new Set<string>()
+  /** Keyed by the output options, which rolldown passes as the same object to every hook of an output. */
+  const outputUsage = new WeakMap<Rolldown.NormalizedOutputOptions, OutputUsage>()
   const cssInjections = new Map<string, CssInjection>()
   /** Diagnostics already reported, so repeated scans don't warn about the same thing again. */
   const reportedDiagnostics = new Set<string>()
@@ -549,6 +610,52 @@ export function pandacssPlugin(options: Options = {}): PandacssPlugin {
   /** The directory codegen writes to: the `outdir` option, or the config's. */
   function resolveGeneratedDir(currentDriver: PandaDriver): string {
     return path.resolve(resolveCwd(), currentDriver.getOutdir(options.outdir))
+  }
+
+  function resolveOutputUsage(
+    context: ModuleInfoContext,
+    outputOptions: Rolldown.NormalizedOutputOptions,
+    currentDriver: PandaDriver,
+  ): OutputUsage {
+    let usage = outputUsage.get(outputOptions)
+    if (!usage) {
+      usage = {
+        names: readStylesheetNames(currentDriver),
+        candidates: withImporters(context, pandaModules),
+        generatedDir: resolveGeneratedDir(currentDriver),
+        chunks: new Map(),
+        injected: false,
+      }
+      outputUsage.set(outputOptions, usage)
+    }
+    return usage
+  }
+
+  /** The first module of the chunk that uses the stylesheet when its rendered code runs. */
+  function moduleUsingStylesheet(
+    chunk: Rolldown.RenderedChunk,
+    usage: OutputUsage,
+  ): string | undefined {
+    const cached = usage.chunks.get(chunk.fileName)
+    if (cached !== undefined) return cached ?? undefined
+    let found: string | null = null
+    for (const id of chunk.moduleIds) {
+      const rendered = chunk.modules[id]
+      // Tree-shaking removed all of the module's code
+      if (!rendered || rendered.renderedLength === 0) continue
+      if (
+        runtimeStyledModules.has(id) ||
+        isInsideDirectory(id, usage.generatedDir) ||
+        (usage.candidates.has(id) &&
+          rendered.code !== null &&
+          codeUsesStylesheet(rendered.code, usage.names))
+      ) {
+        found = id
+        break
+      }
+    }
+    usage.chunks.set(chunk.fileName, found)
+    return found ?? undefined
   }
 
   function runCodegen(currentDriver: PandaDriver): void {
@@ -642,6 +749,7 @@ export function pandacssPlugin(options: Options = {}): PandacssPlugin {
     // covers stops counting as styled, too.
     if (!driver.isSourceFile(filePath)) {
       pandaModules.delete(id)
+      runtimeStyledModules.delete(id)
       return undefined
     }
 
@@ -663,6 +771,7 @@ export function pandacssPlugin(options: Options = {}): PandacssPlugin {
       report.diagnostics.length > 0
 
     let transformed: {code: string; map: string | null} | undefined
+    let leftToRuntime = !transformEnabled || report.diagnostics.length > 0
     if (transformEnabled) {
       const result = transformSource({
         transformer: resolveTransformer(driver),
@@ -686,6 +795,7 @@ export function pandacssPlugin(options: Options = {}): PandacssPlugin {
       }
       usesStyles ||= result.changed || result.bailed
       if (result.changed) transformed = {code: result.code, map: result.map}
+      leftToRuntime ||= result.bailed || result.diagnostics.length > 0 || !result.changed
     }
 
     if (!usesStyles) {
@@ -700,6 +810,10 @@ export function pandacssPlugin(options: Options = {}): PandacssPlugin {
     // entry chunks then no longer need the CSS import
     if (usesStyles) pandaModules.add(id)
     else pandaModules.delete(id)
+    // Without a rewrite, the module calls Panda's runtime, which assembles class names (like
+    // `button--tone_${tone}`) no scan of the rendered code can see
+    if (usesStyles && leftToRuntime) runtimeStyledModules.add(id)
+    else runtimeStyledModules.delete(id)
     return transformed
   }
 
@@ -856,7 +970,7 @@ export function pandacssPlugin(options: Options = {}): PandacssPlugin {
     // JSX first (`React.createElement(Box, {color: 'brand'})`) would hide from it.
     transform: {order: 'pre', handler: transformHandler},
 
-    // Inject the CSS import into entry chunks that reach Panda styles: relative by default
+    // Inject the CSS import into entry chunks that reach code using the stylesheet: relative by default
     // (like `css.inject` in `@tsdown/css`), or the self-referential bare specifier when the
     // CSS file is published as an export subpath
     renderChunk(code, chunk, outputOptions, meta) {
@@ -867,8 +981,13 @@ export function pandacssPlugin(options: Options = {}): PandacssPlugin {
         return undefined
       const {format} = outputOptions
       if (format !== 'es' && format !== 'cjs') return undefined
-      const styles = findStyledModule(chunk, meta.chunks, pandaModules)
+      if (!driver) return undefined
+      const usage = resolveOutputUsage(this, outputOptions, driver)
+      const styles = findStylesheetUser(chunk, meta.chunks, (current) =>
+        moduleUsingStylesheet(current, usage),
+      )
       if (!styles) return undefined
+      usage.injected = true
 
       const importPath = exportsCss
         ? `${resolvePackageName(chunk.facadeModuleId)}/${fileName}`
@@ -909,7 +1028,7 @@ export function pandacssPlugin(options: Options = {}): PandacssPlugin {
 
     // Emit the stylesheet (optimized with lightningcss) and, with `exports.nodeCompat`, the JS
     // shim
-    generateBundle(_outputOptions, bundle) {
+    generateBundle(outputOptions, bundle) {
       if (!driver) return
       // tsdown's cjs d.ts pass renders no JS chunks, so skip it instead of re-emitting the
       // assets (a harmless no-op guard outside tsdown)
@@ -939,12 +1058,6 @@ export function pandacssPlugin(options: Options = {}): PandacssPlugin {
       )
       let css = output.css
 
-      // With `exports`, the `./<fileName>` export (written into `package.json` by the host at
-      // config-resolution time, before any CSS is known) must resolve, so the CSS file and its
-      // shims are emitted even when no styles were extracted. Otherwise nothing references an
-      // empty CSS file, so it would just be a stray artifact.
-      if (!css && !exportsCss) return
-
       if (css) {
         css = optimizeCss(css, {
           fileName,
@@ -956,6 +1069,14 @@ export function pandacssPlugin(options: Options = {}): PandacssPlugin {
           warn: (message) => this.warn(`[pandacss] ${message}`),
         })
       }
+
+      // With `exports`, the `./<fileName>` export (written into `package.json` by the host at
+      // config-resolution time, before any CSS is known) must resolve, so the CSS file and its
+      // shims are emitted even when no styles were extracted. Otherwise nothing references an
+      // empty CSS file, so it would just be a stray artifact — unless a module whose class names
+      // are computed at runtime got the import injected. Empty after the optimization, which
+      // removes Panda's `--made-with-panda` marker.
+      if (!css.trim() && !exportsCss && !outputUsage.get(outputOptions)?.injected) return
 
       this.emitFile({type: 'asset', fileName, source: css})
 
@@ -1540,21 +1661,80 @@ function normalizeFileName(fileName: string): string {
   return normalized
 }
 
+/** The part of the plugin context {@link withImporters} reads. */
+interface ModuleInfoContext {
+  getModuleInfo(id: string): Rolldown.ModuleInfo | null
+}
+
+/** `ids` and every module importing one of them, transitively. */
+function withImporters(context: ModuleInfoContext, ids: Iterable<string>): Set<string> {
+  const found = new Set<string>()
+  const queue = [...ids]
+  for (const id of queue) {
+    if (found.has(id)) continue
+    const info = context.getModuleInfo(id)
+    if (!info) continue
+    found.add(id)
+    queue.push(...info.importers)
+  }
+  return found
+}
+
+/** The class names and token variables of the stylesheet Panda extracts. */
+function readStylesheetNames(currentDriver: PandaDriver): StylesheetNames {
+  const layerCss = (layers: StylesheetLayerName[]) =>
+    currentDriver.getLayerCss({layers, emitLayerDeclaration: false, minify: false, polyfill: false})
+      .css
+  const classes = new Set<string>()
+  const otherClasses = new Set<string>()
+  for (const [, selector = ''] of layerCss(ALL_LAYERS).matchAll(RE_CSS_SELECTOR)) {
+    for (const [, escaped = ''] of selector.matchAll(RE_CSS_CLASS)) {
+      const name = escaped.replace(RE_CSS_ESCAPE, (_, hex?: string, character?: string) =>
+        hex === undefined ? (character ?? '') : String.fromCodePoint(Number.parseInt(hex, 16)),
+      )
+      if (RE_CODE_DELIMITERS.test(name)) otherClasses.add(name)
+      else classes.add(name)
+    }
+  }
+  const variables = new Set<string>()
+  for (const [, name = ''] of layerCss(['tokens']).matchAll(RE_CSS_VARIABLE_DECLARATION)) {
+    variables.add(name)
+  }
+  return {classes, otherClasses: [...otherClasses], variables}
+}
+
+/** Whether rendered code refers to a class name or token variable of the stylesheet. */
+function codeUsesStylesheet(code: string, names: StylesheetNames): boolean {
+  if (names.classes.size > 0) {
+    for (const part of code.split(RE_CODE_DELIMITERS)) if (names.classes.has(part)) return true
+  }
+  for (const name of names.otherClasses) if (code.includes(name)) return true
+  if (names.variables.size > 0) {
+    for (const [name] of code.matchAll(RE_CODE_VARIABLE)) if (names.variables.has(name)) return true
+  }
+  return false
+}
+
+function isInsideDirectory(id: string, dir: string): boolean {
+  const relative = path.relative(dir, id.split('?')[0] ?? id)
+  return relative !== '' && !relative.startsWith('..') && !path.isAbsolute(relative)
+}
+
 /**
- * A module with Panda styles in the chunk or any chunk it imports (transitively), with the chunks
- * leading to it — `undefined` when there is none.
+ * The chunk, or a chunk it imports (transitively, dynamic imports included), with a module that
+ * `moduleIn` finds, with the chunks leading to it — `undefined` when there is none.
  */
-function findStyledModule(
+function findStylesheetUser(
   chunk: Rolldown.RenderedChunk,
   chunks: Record<string, Rolldown.RenderedChunk>,
-  styledModules: ReadonlySet<string>,
+  moduleIn: (chunk: Rolldown.RenderedChunk) => string | undefined,
 ): {chunks: string[]; moduleId: string} | undefined {
   const seen = new Set<string>()
   const queue: {chunk: Rolldown.RenderedChunk; path: string[]}[] = [{chunk, path: [chunk.fileName]}]
   for (let current = queue.pop(); current; current = queue.pop()) {
     if (seen.has(current.chunk.fileName)) continue
     seen.add(current.chunk.fileName)
-    const moduleId = current.chunk.moduleIds.find((id) => styledModules.has(id))
+    const moduleId = moduleIn(current.chunk)
     if (moduleId !== undefined) return {chunks: current.path, moduleId}
     for (const imported of [...current.chunk.imports, ...current.chunk.dynamicImports]) {
       const importedChunk = chunks[imported]
