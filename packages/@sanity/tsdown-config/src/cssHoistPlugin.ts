@@ -12,6 +12,8 @@ const RE_CSS_SPECIFIER = /\.css(?:\?.*)?$/
 /** Matches an inline `//# sourceMappingURL=data:` comment, whose map this plugin cannot rewrite. */
 const RE_INLINE_SOURCEMAP = /sourceMappingURL=data:/
 const RE_BLANK = /^[ \t]*$/
+/** Matches the query or hash of a specifier, which is not part of its path. */
+const RE_SPECIFIER_SUFFIX = /[?#].*$/s
 
 /** The ESTree `this.parse()` returns. */
 type Program = ReturnType<typeof parseAst>
@@ -34,6 +36,8 @@ interface CssTarget {
   key: string
   /** The `outDir`-relative path of a relative specifier, `undefined` for a bare specifier. */
   file: string | undefined
+  /** The query or hash of a relative specifier, which the path normalization must not touch. */
+  suffix: string
 }
 
 /** A CSS import to move into a root chunk, with where it came from. */
@@ -145,7 +149,9 @@ export function cssHoistPlugin(): TsdownPlugin {
             if (imports.length === 0) continue
 
             const specifiers = imports.map(({target, original}) =>
-              target.file === undefined ? original : relativeSpecifier(entryDir, target.file),
+              target.file === undefined
+                ? original
+                : relativeSpecifier(entryDir, target.file) + target.suffix,
             )
             let edit: ChunkEdit
             if (step.kind === 'static') {
@@ -292,9 +298,13 @@ function planEntry(
 
 /** The stylesheet a CSS specifier written in `file` resolves to; bare specifiers stay as they are. */
 function resolveTarget(file: string, specifier: string): CssTarget {
-  if (!specifier.startsWith('.')) return {key: `bare:${specifier}`, file: undefined}
-  const resolved = path.posix.join(path.posix.dirname(file), specifier)
-  return {key: `file:${resolved}`, file: resolved}
+  if (!specifier.startsWith('.')) return {key: `bare:${specifier}`, file: undefined, suffix: ''}
+  const suffix = RE_SPECIFIER_SUFFIX.exec(specifier)?.[0] ?? ''
+  const resolved = path.posix.join(
+    path.posix.dirname(file),
+    specifier.slice(0, specifier.length - suffix.length),
+  )
+  return {key: `file:${resolved}${suffix}`, file: resolved, suffix}
 }
 
 /** The specifier that makes a chunk in `dir` import the `outDir`-relative `file`. */
