@@ -13,6 +13,7 @@ import {
   type UserConfig,
 } from 'tsdown'
 import type {CssExportsOptions} from './cssExportsOptions.ts'
+import {cssHoistPlugin} from './cssHoistPlugin.ts'
 import {collectSideEffects, writePackageSideEffects, type SideEffectReason} from './sideEffects.ts'
 import {debugSideEffects, reportSideEffects, sideEffectsDebugPlugin} from './sideEffectsDebug.ts'
 import {sourceSideEffectsPlugin} from './sourceSideEffects.ts'
@@ -183,6 +184,52 @@ export type PackageCssOptions = Exclude<UserConfig['css'], false | undefined> & 
    * @defaultValue `{nodeCompat: true}`
    */
   exports?: boolean | CssExportsOptions
+}
+
+/**
+ * Options for the `experimental` option. Everything in here is `@alpha`: it is not covered by
+ * semver, and can change behavior or be removed entirely in a minor version.
+ * @public
+ * @alpha
+ */
+export interface PackageExperimentalOptions {
+  /**
+   * Moves the CSS imports that Rolldown left in content-hashed chunks into the entry chunks
+   * that can load them, so those chunks stop being side-effectful and drop out of
+   * `package.json#sideEffects` — the shape `@tsdown/css`'s merged mode and Vite's
+   * `cssCodeSplit: false` give an application, for `tsdown` library output. The source keeps
+   * each CSS import next to its component; only the output changes:
+   *
+   * ```js
+   * // before: dist/shared-9f2c.js holds the import, and is listed in `sideEffects`
+   * // dist/index.js
+   * import {shared} from "./shared-9f2c.js"
+   *
+   * // after: dist/index.js holds it, and dist/shared-9f2c.js has no CSS import
+   * // dist/index.js
+   * import "pkg/styles.css"
+   * import {shared} from "./shared-9f2c.js"
+   * ```
+   *
+   * What counts:
+   *
+   * - Only imports that survive in the emitted output. A type-only import that is erased, or an
+   *   import Rolldown dropped, reaches nothing, so it gains no CSS it does not load.
+   * - Both bare specifiers (`@portabletext/plugin-table/ui/styles.css`) and relative ones. A
+   *   relative specifier is rewritten for the entry it moves into. Each entry gets the imports
+   *   once each, after the CSS imports it already has (such as the `bundle.css` import `panda`
+   *   injects). A stylesheet that `css` emits as a file has no import left to move: that
+   *   pipeline already injects its import into every entry.
+   * - Static and dynamic imports. Imports reached through static imports go where they would
+   *   have run; those reached only through `import()` go after the entry's last import, so a
+   *   lazy chunk's styles load with the entry. The traversal stops at other entries, which
+   *   carry their own CSS, and a stylesheet that runs after another entry's styles stays put.
+   * - Imports of external packages are not inspected, so a hoisted stylesheet can run before
+   *   one that an external package imports itself.
+   * - Only ESM output is rewritten, and a build with inline sourcemaps is left as it is.
+   * @defaultValue false
+   */
+  hoistCssImportsToEntry?: boolean
 }
 
 /**
@@ -458,6 +505,11 @@ export interface PackageOptions extends Pick<
    * @alpha This option wraps Rolldown's experimental analyzer, whose API may change.
    */
   bundleAnalyzer?: boolean | PackageBundleAnalyzerOptions
+  /**
+   * Experimental options, not covered by semver — see {@link PackageExperimentalOptions}.
+   * @alpha
+   */
+  experimental?: PackageExperimentalOptions
   /**
    * Runs the React Compiler on the source files before they are bundled, so published
    * components are memoized automatically. Pass `true` to use the defaults, or an options
@@ -897,6 +949,11 @@ async function resolvePackageConfig(
       }),
     )
     css = {...css, inject: false}
+  }
+
+  // Before the side-effects debug plugin, so that it sees the hoisted layout
+  if (options.experimental?.hoistCssImportsToEntry) {
+    plugins.push(cssHoistPlugin())
   }
 
   if (sideEffects && debugSideEffects.enabled) plugins.push(sideEffectsDebugPlugin())

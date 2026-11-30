@@ -1207,6 +1207,15 @@ snapshots:
 			},
 		},
 
+		"packages/@sanity/tsdown-config/test/fixtures/hoisted-css-library": {
+			"dependencies": {
+				"dummy-side-effects": "workspace:*",
+			},
+			"devDependencies": {
+				"@tsdown/css": "catalog:",
+			},
+		},
+
 		"packages/@sanity/tsdown-config/test/fixtures/multi-entry-library": {},
 
 		"packages/@sanity/tsdown-config/test/fixtures/namespace-reexport-library": {},

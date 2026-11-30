@@ -1,0 +1,426 @@
+import path from 'node:path'
+import {parseAst} from 'rolldown/parseAst'
+import {describe, expect, test} from 'vitest'
+import {cssHoistPlugin} from '../src/cssHoistPlugin.ts'
+import type {CssHoist} from '../src/sideEffectsDebug.ts'
+
+interface ChunkSpec {
+  code: string
+  isEntry?: boolean
+  imports?: string[]
+  dynamicImports?: string[]
+  /** The `mappings` of the chunk's `.map` asset. */
+  mappings?: string
+}
+
+interface Result {
+  code: Record<string, string>
+  mappings: Record<string, string>
+  hoists: Map<string, CssHoist[]>
+}
+
+/** The key the plugin records an output file's hoists under. */
+function outFile(fileName: string): string {
+  return path.resolve('/out', fileName)
+}
+
+/** Runs the plugin's `generateBundle` over a synthetic bundle, like Rolldown would. */
+function run(chunks: Record<string, ChunkSpec>, format: 'es' | 'cjs' = 'es'): Result {
+  const bundle: Record<string, unknown> = {}
+  for (const [fileName, spec] of Object.entries(chunks)) {
+    const sourcemapFileName = spec.mappings === undefined ? null : `${fileName}.map`
+    bundle[fileName] = {
+      type: 'chunk',
+      fileName,
+      name: fileName.replace(/\.[cm]?js$/, ''),
+      isEntry: spec.isEntry ?? false,
+      code: spec.code,
+      imports: spec.imports ?? [],
+      dynamicImports: spec.dynamicImports ?? [],
+      map: null,
+      sourcemapFileName,
+    }
+    if (sourcemapFileName) {
+      bundle[sourcemapFileName] = {
+        type: 'asset',
+        fileName: sourcemapFileName,
+        source: JSON.stringify({version: 3, mappings: spec.mappings}),
+      }
+    }
+  }
+
+  const plugin = cssHoistPlugin()
+  const hook = plugin.generateBundle
+  const handler =
+    typeof hook === 'object' && hook !== null && 'handler' in hook ? hook.handler : hook
+  if (typeof handler !== 'function') throw new Error('expected a generateBundle handler')
+  Reflect.apply(handler, {parse: (code: string) => parseAst(code)}, [
+    {format, dir: '/out'},
+    bundle,
+    false,
+  ])
+
+  const api = plugin.api as {cssHoists: Map<string, CssHoist[]>}
+  const code: Record<string, string> = {}
+  const mappings: Record<string, string> = {}
+  for (const [fileName, output] of Object.entries(bundle)) {
+    const value = output as {type: string; code?: string; source?: string}
+    if (value.type === 'chunk') code[fileName] = value.code ?? ''
+    else if (value.source) mappings[fileName] = JSON.parse(value.source).mappings
+  }
+  return {code, mappings, hoists: api.cssHoists}
+}
+
+describe('cssHoistPlugin', () => {
+  test('moves a shared chunk import into every entry that imports the chunk, in place', () => {
+    const {code} = run({
+      'a.js': {
+        isEntry: true,
+        imports: ['shared.js'],
+        code: 'import "pkg/own.css";\nimport {s} from "./shared.js";\nexport const a = s;\n',
+      },
+      'b.js': {
+        isEntry: true,
+        imports: ['shared.js'],
+        code: 'import {s} from "./shared.js";\nexport const b = s;\n',
+      },
+      'shared.js': {
+        imports: [],
+        code: 'import "dep/one.css";\nimport "dep/two.css";\nexport const s = 1;\n',
+      },
+    })
+
+    expect(code['a.js']).toBe(
+      'import "pkg/own.css";\nimport "dep/one.css";\nimport "dep/two.css";\nimport {s} from "./shared.js";\nexport const a = s;\n',
+    )
+    expect(code['b.js']).toBe(
+      'import "dep/one.css";\nimport "dep/two.css";\nimport {s} from "./shared.js";\nexport const b = s;\n',
+    )
+    expect(code['shared.js']).toBe('export const s = 1;\n')
+  })
+
+  test('gives an entry the imports of the whole chain of shared chunks, once each, in order', () => {
+    const {code} = run({
+      'a.js': {
+        isEntry: true,
+        imports: ['one.js', 'two.js'],
+        code: 'import "./one.js";\nimport "./two.js";\n',
+      },
+      'one.js': {imports: ['two.js'], code: 'import "./two.js";\nimport "dep/one.css";\n'},
+      'two.js': {code: 'import "dep/two.css";\nimport "dep/one.css";\n'},
+    })
+
+    // `two.js` runs first (it is `one.js`'s dependency), then `one.js`'s own import: the
+    // `dep/one.css` of `two.js` was already imported, so it is not repeated
+    expect(code['a.js']).toBe(
+      'import "dep/two.css";\nimport "dep/one.css";\nimport "./one.js";\nimport "./two.js";\n',
+    )
+    expect(code['one.js']).toBe('import "./two.js";\n')
+    expect(code['two.js']).toBe('')
+  })
+
+  test('leaves an entry that only has a dropped, type-only import without CSS', () => {
+    const {code, hoists} = run({
+      'a.js': {isEntry: true, imports: [], code: 'export const a = 1;\n'},
+      'b.js': {isEntry: true, imports: ['shared.js'], code: 'import "./shared.js";\n'},
+      'shared.js': {code: 'import "dep/styles.css";\n'},
+    })
+
+    expect(code['a.js']).toBe('export const a = 1;\n')
+    expect(code['b.js']).toBe('import "dep/styles.css";\nimport "./shared.js";\n')
+    expect([...hoists.keys()]).toEqual([outFile('b.js')])
+  })
+
+  test('does not count an import of the chunk in the code that the emitted graph lacks', () => {
+    const {code} = run({
+      'a.js': {isEntry: true, imports: [], code: 'import "./shared.js";\n'},
+      'shared.js': {code: 'import "dep/styles.css";\n'},
+    })
+
+    expect(code['a.js']).toBe('import "./shared.js";\n')
+    expect(code['shared.js']).toBe('import "dep/styles.css";\n')
+  })
+
+  test('stops at an entry, which carries its own CSS', () => {
+    const {code} = run({
+      'a.js': {isEntry: true, imports: ['b.js'], code: 'import "./b.js";\nexport const a = 1;\n'},
+      'b.js': {
+        isEntry: true,
+        imports: ['shared.js'],
+        code: 'import "./shared.js";\nexport const b = 1;\n',
+      },
+      'shared.js': {code: 'import "dep/styles.css";\n'},
+    })
+
+    expect(code['a.js']).toBe('import "./b.js";\nexport const a = 1;\n')
+    expect(code['b.js']).toBe(
+      'import "dep/styles.css";\nimport "./shared.js";\nexport const b = 1;\n',
+    )
+    expect(code['shared.js']).toBe('')
+  })
+
+  test('does not repeat a stylesheet that the entry imports itself', () => {
+    const {code, hoists} = run({
+      'a.js': {
+        isEntry: true,
+        imports: ['shared.js'],
+        code: 'import "./shared.js";\nimport "dep/styles.css";\nexport const a = 1;\n',
+      },
+      'shared.js': {code: 'import "dep/styles.css";\n'},
+    })
+
+    expect(code['a.js']).toBe(
+      'import "./shared.js";\nimport "dep/styles.css";\nexport const a = 1;\n',
+    )
+    expect(code['shared.js']).toBe('')
+    expect(hoists.has(outFile('a.js'))).toBe(false)
+  })
+
+  test('never puts a hoisted import in front of a CSS import the entry already has', () => {
+    const {code} = run({
+      'index.js': {
+        isEntry: true,
+        imports: ['perspective.js', 'table.js', 'later.js'],
+        code: 'import {p} from "./perspective.js";\nimport {t} from "./table.js";\nimport "sanity/bundle.css";\nimport "@sanity/ui/styles.css";\nimport {l} from "./later.js";\nexport const x = [p, t, l];\n',
+      },
+      'perspective.js': {code: 'import "dep/perspective.css";\nexport const p = 1;\n'},
+      'table.js': {
+        code: 'import "@portabletext/plugin-table/ui/styles.css";\nexport const t = 1;\n',
+      },
+      'later.js': {code: 'import "dep/later.css";\nexport const l = 1;\n'},
+    })
+
+    // The two that ran before the entry's own go after its last one, in the order they ran; the
+    // one that ran after them stays where it ran
+    expect(code['index.js']).toBe(
+      'import {p} from "./perspective.js";\nimport {t} from "./table.js";\nimport "sanity/bundle.css";\nimport "@sanity/ui/styles.css";\nimport "dep/perspective.css";\nimport "@portabletext/plugin-table/ui/styles.css";\nimport "dep/later.css";\nimport {l} from "./later.js";\nexport const x = [p, t, l];\n',
+    )
+  })
+
+  test('puts a hoisted import after the CSS import it shares a line with', () => {
+    const {code} = run({
+      'a.js': {
+        isEntry: true,
+        imports: ['table.js'],
+        code: 'import {t} from "./table.js";\nimport "sanity/bundle.css"; export const a = t;\n',
+      },
+      'table.js': {code: 'import "dep/table.css";\nexport const t = 1;\n'},
+    })
+
+    expect(code['a.js']).toBe(
+      'import {t} from "./table.js";\nimport "sanity/bundle.css";import "dep/table.css"; export const a = t;\n',
+    )
+  })
+
+  test('rewrites a relative specifier for the directory of the chunk it moves into', () => {
+    const {code, hoists} = run({
+      'a.js': {isEntry: true, imports: ['shared.js'], code: 'import "./shared.js";\n'},
+      'nested/e.js': {
+        isEntry: true,
+        imports: ['shared.js'],
+        code: 'import "../shared.js";\n',
+      },
+      'shared.js': {code: 'import "./styles/table.css?v=1";\n'},
+    })
+
+    expect(code['a.js']).toBe('import "./styles/table.css?v=1";\nimport "./shared.js";\n')
+    expect(code['nested/e.js']).toBe('import "../styles/table.css?v=1";\nimport "../shared.js";\n')
+    expect(hoists.get(outFile('nested/e.js'))).toEqual([
+      {plugin: 'sanity-css-hoist', specifier: '../styles/table.css?v=1', fromChunk: 'shared.js'},
+    ])
+  })
+
+  test('leaves a stylesheet in place that runs after the styles of an entry it imports', () => {
+    const {code} = run({
+      'a.js': {isEntry: true, imports: ['shared.js'], code: 'import "./shared.js";\n'},
+      'b.js': {isEntry: true, code: 'import "dep/before.css";\n'},
+      'shared.js': {
+        imports: ['b.js'],
+        code: 'import "./b.js";\nimport "dep/after.css";\n',
+      },
+    })
+
+    // Hoisting `dep/after.css` into `a.js` would run it before `b.js` loads `dep/before.css`
+    expect(code['a.js']).toBe('import "./shared.js";\n')
+    expect(code['shared.js']).toBe('import "./b.js";\nimport "dep/after.css";\n')
+  })
+
+  test('leaves the stylesheets in place that would move past an entry behind the own imports', () => {
+    const chunks = {
+      'a.js': {
+        isEntry: true,
+        imports: ['shared.js'],
+        code: 'import "./shared.js";\nimport "sanity/bundle.css";\n',
+      },
+      'b.js': {isEntry: true, code: 'import "dep/b.css";\n'},
+      'shared.js': {
+        imports: ['b.js'],
+        code: 'import "dep/first.css";\nimport "./b.js";\nimport "dep/after.css";\n',
+      },
+    }
+    const {code} = run(chunks)
+
+    // After `sanity/bundle.css`, `dep/first.css` would run after `b.js` loads `dep/b.css`
+    expect(code['a.js']).toBe(chunks['a.js'].code)
+    expect(code['shared.js']).toBe(chunks['shared.js'].code)
+  })
+
+  test('ignores imports of externals, which have no chunk', () => {
+    const {code} = run({
+      'a.js': {isEntry: true, imports: ['shared.js'], code: 'import "./shared.js";\n'},
+      'shared.js': {
+        imports: ['../external.js'],
+        code: 'import "../external.js";\nimport "dep/styles.css";\n',
+      },
+    })
+
+    expect(code['a.js']).toBe('import "dep/styles.css";\nimport "./shared.js";\n')
+    expect(code['shared.js']).toBe('import "../external.js";\n')
+  })
+
+  test('keeps the `./` of a hoisted stylesheet whose name starts with a dot', () => {
+    const {code} = run({
+      'a.js': {isEntry: true, imports: ['shared.js'], code: 'import "./shared.js";\n'},
+      'shared.js': {code: 'import "./.theme.css";\n'},
+    })
+
+    expect(code['a.js']).toBe('import "./.theme.css";\nimport "./shared.js";\n')
+  })
+
+  test('moves the CSS of a lazy chunk, and of what it imports, into the entries that can load it', () => {
+    const {code, hoists} = run({
+      'main.js': {
+        isEntry: true,
+        imports: ['shared.js'],
+        dynamicImports: ['lazy.js'],
+        code: 'import "pkg/own.css";\nimport {s} from "./shared.js";\nexport const load = () => import("./lazy.js");\n',
+      },
+      'other.js': {
+        isEntry: true,
+        dynamicImports: ['lazy.js'],
+        code: 'export const load = () => import("./lazy.js");\n',
+      },
+      'lazy.js': {
+        imports: ['shared.js', 'table.js'],
+        code: 'import {s} from "./shared.js";\nimport {t} from "./table.js";\nimport "dep/lazy.css";\nexport const l = [s, t];\n',
+      },
+      'shared.js': {code: 'import "dep/shared.css";\nexport const s = 1;\n'},
+      'table.js': {code: 'import "dep/table.css";\nexport const t = 1;\n'},
+    })
+
+    // What the lazy chunk brings in goes after the entry's last import, in the order it ran;
+    // `dep/shared.css` already runs through the static import, so it is not repeated
+    expect(code['main.js']).toBe(
+      'import "pkg/own.css";\nimport "dep/shared.css";\nimport {s} from "./shared.js";\nimport "dep/table.css";\nimport "dep/lazy.css";\nexport const load = () => import("./lazy.js");\n',
+    )
+    // An entry without static imports gets them at the top
+    expect(code['other.js']).toBe(
+      'import "dep/shared.css";\nimport "dep/table.css";\nimport "dep/lazy.css";\nexport const load = () => import("./lazy.js");\n',
+    )
+    expect(code['lazy.js']).toBe(
+      'import {s} from "./shared.js";\nimport {t} from "./table.js";\nexport const l = [s, t];\n',
+    )
+    expect(code['shared.js']).toBe('export const s = 1;\n')
+    expect(code['table.js']).toBe('export const t = 1;\n')
+    expect(hoists.get(outFile('other.js'))?.map(({fromChunk}) => fromChunk)).toEqual([
+      'shared.js',
+      'table.js',
+      'lazy.js',
+    ])
+  })
+
+  test('does not hoist through a dynamic import of another entry', () => {
+    const {code} = run({
+      'a.js': {
+        isEntry: true,
+        dynamicImports: ['b.js'],
+        code: 'export const load = () => import("./b.js");\n',
+      },
+      'b.js': {isEntry: true, imports: ['shared.js'], code: 'import "./shared.js";\n'},
+      'shared.js': {code: 'import "dep/styles.css";\n'},
+    })
+
+    expect(code['a.js']).toBe('export const load = () => import("./b.js");\n')
+    expect(code['b.js']).toBe('import "dep/styles.css";\nimport "./shared.js";\n')
+  })
+
+  test('hoists past an imported entry whose styles have all run already', () => {
+    const {code} = run({
+      'a.js': {
+        isEntry: true,
+        imports: ['one.js', 'two.js'],
+        code: 'import "./one.js";\nimport "./two.js";\n',
+      },
+      'b.js': {isEntry: true, imports: ['one.js'], code: 'import "./one.js";\n'},
+      'one.js': {code: 'import "dep/one.css";\n'},
+      'two.js': {imports: ['b.js'], code: 'import "./b.js";\nimport "dep/two.css";\n'},
+    })
+
+    // `b.js` only loads `dep/one.css`, which `a.js` has run by the time it imports `two.js`
+    expect(code['a.js']).toBe(
+      'import "dep/one.css";\nimport "./one.js";\nimport "dep/two.css";\nimport "./two.js";\n',
+    )
+    expect(code['two.js']).toBe('import "./b.js";\n')
+  })
+
+  test('hoists past an imported entry that only reaches back into the chunk being collected', () => {
+    const {code} = run({
+      'a.js': {isEntry: true, imports: ['shared.js'], code: 'import "./shared.js";\n'},
+      'b.js': {isEntry: true, imports: ['shared.js'], code: 'import "./shared.js";\n'},
+      'shared.js': {imports: ['b.js'], code: 'import "./b.js";\nimport "dep/after.css";\n'},
+    })
+
+    // `shared.js` is already running when `b.js` imports it back, so `b.js` runs no stylesheet
+    expect(code['a.js']).toBe('import "dep/after.css";\nimport "./shared.js";\n')
+    expect(code['shared.js']).toBe('import "./b.js";\n')
+  })
+
+  test('only rewrites ESM output', () => {
+    const chunks = {
+      'a.cjs': {isEntry: true, imports: ['shared.cjs'], code: 'require("./shared.cjs");\n'},
+      'shared.cjs': {code: 'require("dep/styles.css");\n'},
+    }
+    const {code, hoists} = run(chunks, 'cjs')
+
+    expect(code).toEqual({'a.cjs': chunks['a.cjs'].code, 'shared.cjs': chunks['shared.cjs'].code})
+    expect(hoists.size).toBe(0)
+  })
+
+  test('moves the sourcemap lines with the code', () => {
+    const {code, mappings} = run({
+      'a.js': {
+        isEntry: true,
+        imports: ['shared.js'],
+        code: 'import {s} from "./shared.js";\nexport const a = s;\n',
+        mappings: 'AAAA;AACA',
+      },
+      'shared.js': {
+        code: '\nimport "dep/styles.css";\nexport const s = 1;\n',
+        mappings: 'AAAA;AACA;AACA',
+      },
+    })
+
+    expect(code['a.js']).toBe(
+      'import "dep/styles.css";\nimport {s} from "./shared.js";\nexport const a = s;\n',
+    )
+    expect(mappings['a.js.map']).toBe(';AAAA;AACA')
+    expect(code['shared.js']).toBe('\nexport const s = 1;\n')
+    // The removed line's mapping is gone, and the next one still points at its own source line
+    expect(mappings['shared.js.map']).toBe('AAAA;AAEA')
+  })
+
+  test('leaves a build with inline sourcemaps as it is', () => {
+    const chunks = {
+      'a.js': {
+        isEntry: true,
+        imports: ['shared.js'],
+        code: 'import "./shared.js";\nexport const a = 1;\n//# sourceMappingURL=data:application/json;base64,e30=',
+      },
+      'shared.js': {code: 'import "dep/styles.css";\n'},
+    }
+    const {code, hoists} = run(chunks)
+
+    expect(code).toEqual({'a.js': chunks['a.js'].code, 'shared.js': chunks['shared.js'].code})
+    expect(hoists.size).toBe(0)
+  })
+})

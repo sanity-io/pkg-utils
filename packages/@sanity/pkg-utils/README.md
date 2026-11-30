@@ -170,6 +170,16 @@ tsdown's [`dts` options](https://tsdown.dev/options/dts), passed through as-is (
 `false` to skip generating `.d.ts` files entirely). For example `dts: {generator: 'tsgo'}`
 selects the Go-native TypeScript compiler for type generation.
 
+#### `experimental`
+
+- Type: `{hoistCssImportsToEntry?: boolean}`
+
+Options that are not covered by semver, passed to `@sanity/tsdown-config`.
+`hoistCssImportsToEntry: true` moves the CSS imports that end up in shared, hashed chunks into the
+entry chunks that load them, so those chunks drop out of `package.json#sideEffects`. See the
+[`@sanity/tsdown-config` docs](../tsdown-config/README.md#experimental) for what counts and how
+dynamic `import()` is handled.
+
 #### `exports`
 
 - Type: `PkgConfigProperty<PkgExports>`

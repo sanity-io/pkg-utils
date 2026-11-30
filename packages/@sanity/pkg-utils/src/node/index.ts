@@ -16,6 +16,7 @@ export type {
   PackageTsdocRuleLevel,
   PkgConfigOptions,
   PackageBundleAnalyzerOptions,
+  PackageExperimentalOptions,
   ReactCompilerBabelOptions,
   ReactCompilerConfigOptions,
   ReactCompilerOptions,
