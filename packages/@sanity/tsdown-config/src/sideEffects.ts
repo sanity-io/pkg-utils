@@ -39,9 +39,13 @@ const RE_CSS_REQUIRE = /(?:^|[;,\n])\s*require\s*\(\s*["']([^"']+\.css(?:[?#][^"
  * which Rolldown emits when a chunk needs another one for its side effects only.
  */
 const RE_BARE_JS_IMPORT = /(?:^|[;\n])\s*import\s*["'](\.\.?\/[^"']+\.[cm]?js)["']/gm
-/** The CJS counterpart of {@link RE_BARE_JS_IMPORT}: a `require("./chunk.cjs")` statement. */
+/**
+ * The CJS counterpart of {@link RE_BARE_JS_IMPORT}: a `require("./chunk.cjs")` statement.
+ * The trailing separator is a lookahead, so `require("./a.cjs");require("./b.cjs");` records
+ * both: consuming the semicolon would hide the next call's leading boundary.
+ */
 const RE_BARE_JS_REQUIRE =
-  /(?:^|[;,\n])\s*require\s*\(\s*["'](\.\.?\/[^"']+\.[cm]?js)["']\s*\)\s*[;,\n]/gm
+  /(?:^|[;,\n])\s*require\s*\(\s*["'](\.\.?\/[^"']+\.[cm]?js)["']\s*\)(?=\s*[;,\n])/gm
 
 /** Matches CSS module ids, with or without a query or hash. */
 const RE_CSS_ID = /\.css(?:[?#]|$)/

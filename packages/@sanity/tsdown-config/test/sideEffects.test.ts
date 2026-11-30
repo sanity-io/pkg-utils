@@ -216,6 +216,26 @@ describe('collectSideEffects for chunks that are not entries', () => {
     ])
     expect([...unlisted]).toEqual([['./dist/used.js', {specifiers: ['dep/a.css']}]])
   })
+
+  test('records every adjacent bare require', async () => {
+    const cwd = await tempDir()
+    const dist = path.join(cwd, 'dist')
+    await mkdir(dist)
+    await writeFile(path.join(dist, 'entry.cjs'), 'require("./a.cjs");require("./b.cjs");\n')
+    await writeFile(path.join(dist, 'a.cjs'), 'require("dep/a.css");\n')
+    await writeFile(path.join(dist, 'b.cjs'), 'require("dep/b.css");\n')
+    expect(
+      collectSideEffects({
+        cwd,
+        outDir: 'dist',
+        chunkFacts: new Map([
+          [path.join(dist, 'a.cjs'), facts(false)],
+          [path.join(dist, 'b.cjs'), facts(false)],
+          [path.join(dist, 'entry.cjs'), facts(true)],
+        ]),
+      }),
+    ).toEqual(['./dist/a.cjs', './dist/b.cjs'])
+  })
 })
 
 describe('writePackageSideEffects', () => {

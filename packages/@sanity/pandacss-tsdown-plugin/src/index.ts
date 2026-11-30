@@ -85,18 +85,25 @@ const RE_DTS = /\.d\.[cm]?ts$/
 
 /**
  * Matches the selector list of a rule (the text before its `{`), skipping at-rule preludes
- * (`@media (min-width: 40.5em)`, `@layer utilities`), whose numbers aren't class names.
+ * (`@media (min-width: 40.5em)`, `@layer utilities`), whose numbers aren't class names. An
+ * escaped character (`\;`, `\{`, `\}`) is part of the selector, as in `.content_\"a\;b\"`.
  */
-const RE_CSS_SELECTOR = /(?:^|[{};])\s*([^@{};\s][^{};]*)\{/g
+const RE_CSS_SELECTOR = /(?:^|[{};])\s*((?:\\.|[^@{};\s\\])(?:\\.|[^{};\\])*)\{/g
 /** Matches a class selector, escapes included (`.hover\:c_red`, `.w_\[100px\]`, `.\31 0`). */
 const RE_CSS_CLASS =
   /\.((?:\\[0-9a-fA-F]{1,6}\s?|\\[^0-9a-fA-F\n]|-?[_a-zA-Z\u00A0-\uFFFF])(?:\\[0-9a-fA-F]{1,6}\s?|\\[^0-9a-fA-F\n]|[\w\u00A0-\uFFFF-])*)/g
 /** Matches a CSS escape: a hex code point (with its optional trailing space) or an escaped character. */
 const RE_CSS_ESCAPE = /\\(?:([0-9a-fA-F]{1,6})\s?|(.))/g
-/** Matches a custom property declaration (`--colors-brand: #f03e2f`). */
-const RE_CSS_VARIABLE_DECLARATION = /(--[\w-]+)\s*:/g
-/** Matches a custom property name in rendered code (`var(--colors-brand)`). */
+/**
+ * Matches a custom property declaration, escapes included (`--colors-brand`, `--spacing-0\.5`).
+ * Panda escapes any character outside `[a-z0-9_-]` in the name it emits, and `token.var` writes
+ * that same escape into the rendered string.
+ */
+const RE_CSS_VARIABLE_DECLARATION = /(--(?:\\.|[\w-])+)\s*:/g
+/** Matches a custom property name with no escapes in rendered code (`var(--colors-brand)`). */
 const RE_CODE_VARIABLE = /--[\w-]+/g
+/** Matches a `@keyframes` name. An inlined `token()` can name one without a class or variable. */
+const RE_KEYFRAMES = /@keyframes\s+([^{}\s]+)/g
 /**
  * Splits rendered code into the runs a class name can be part of: class names never hold
  * whitespace, so they are always delimited by it or by the quotes of the string literal they are
@@ -387,10 +394,14 @@ export interface CssInjection {
 interface StylesheetNames {
   /** Class names that can't hold any of {@link RE_CODE_DELIMITERS}, the common case. */
   classes: Set<string>
-  /** The other class names, matched as substrings. */
+  /** The other class names, matched in the spellings a JS string literal can use. */
   otherClasses: string[]
-  /** The custom properties of the `tokens` layer (`--colors-brand`). */
+  /** The custom properties of the `tokens` layer that hold no escapes (`--colors-brand`). */
   variables: Set<string>
+  /** The ones that do (`--spacing-0\.5`), matched in their JS-literal spellings. */
+  escapedVariables: string[]
+  /** `@keyframes` names. An inlined animation token names one and nothing else. */
+  keyframes: Set<string>
 }
 
 /** What `renderChunk` learned about one output, which it renders chunk by chunk. */
@@ -1680,37 +1691,80 @@ function withImporters(context: ModuleInfoContext, ids: Iterable<string>): Set<s
   return found
 }
 
-/** The class names and token variables of the stylesheet Panda extracts. */
+/** The class names, token variables and keyframe names of the stylesheet Panda extracts. */
 function readStylesheetNames(currentDriver: PandaDriver): StylesheetNames {
   const layerCss = (layers: StylesheetLayerName[]) =>
     currentDriver.getLayerCss({layers, emitLayerDeclaration: false, minify: false, polyfill: false})
       .css
+  const stylesheet = layerCss(ALL_LAYERS)
   const classes = new Set<string>()
   const otherClasses = new Set<string>()
-  for (const [, selector = ''] of layerCss(ALL_LAYERS).matchAll(RE_CSS_SELECTOR)) {
+  for (const [, selector = ''] of stylesheet.matchAll(RE_CSS_SELECTOR)) {
     for (const [, escaped = ''] of selector.matchAll(RE_CSS_CLASS)) {
-      const name = escaped.replace(RE_CSS_ESCAPE, (_, hex?: string, character?: string) =>
-        hex === undefined ? (character ?? '') : String.fromCodePoint(Number.parseInt(hex, 16)),
-      )
+      const name = unescapeCss(escaped)
       if (RE_CODE_DELIMITERS.test(name)) otherClasses.add(name)
       else classes.add(name)
     }
   }
   const variables = new Set<string>()
+  const escapedVariables = new Set<string>()
   for (const [, name = ''] of layerCss(['tokens']).matchAll(RE_CSS_VARIABLE_DECLARATION)) {
-    variables.add(name)
+    if (name.includes('\\')) escapedVariables.add(name)
+    else variables.add(name)
   }
-  return {classes, otherClasses: [...otherClasses], variables}
+  const keyframes = new Set<string>()
+  for (const [, name = ''] of stylesheet.matchAll(RE_KEYFRAMES)) {
+    const decoded = unescapeCss(name)
+    if (RE_CODE_DELIMITERS.test(decoded)) otherClasses.add(decoded)
+    else keyframes.add(decoded)
+  }
+  return {
+    classes,
+    otherClasses: [...otherClasses],
+    variables,
+    escapedVariables: [...escapedVariables],
+    keyframes,
+  }
 }
 
-/** Whether rendered code refers to a class name or token variable of the stylesheet. */
+/** A CSS escape sequence (`\.`, `\31 `) as the character it stands for. */
+function unescapeCss(escaped: string): string {
+  return escaped.replace(RE_CSS_ESCAPE, (_, hex?: string, character?: string) =>
+    hex === undefined ? (character ?? '') : String.fromCodePoint(Number.parseInt(hex, 16)),
+  )
+}
+
+/**
+ * The spellings of `value` in rendered code: the characters themselves, and each way a JS
+ * string literal escapes them. Panda writes `content_"a;b"` as `"content_\"a;b\""` and
+ * `var(--spacing-0\.5)` as `"var(--spacing-0\\.5)"`.
+ */
+function jsLiteralSpellings(value: string): string[] {
+  const escapedSlash = value.replaceAll('\\', '\\\\')
+  return [
+    value,
+    escapedSlash.replaceAll('"', '\\"'),
+    escapedSlash.replaceAll("'", "\\'"),
+    escapedSlash.replaceAll('"', '\\"').replaceAll("'", "\\'"),
+    escapedSlash.replaceAll('`', '\\`'),
+  ]
+}
+
+/** Whether rendered code refers to a class, token variable or keyframe of the stylesheet. */
 function codeUsesStylesheet(code: string, names: StylesheetNames): boolean {
-  if (names.classes.size > 0) {
-    for (const part of code.split(RE_CODE_DELIMITERS)) if (names.classes.has(part)) return true
+  if (names.classes.size > 0 || names.keyframes.size > 0) {
+    for (const part of code.split(RE_CODE_DELIMITERS)) {
+      if (names.classes.has(part) || names.keyframes.has(part)) return true
+    }
   }
-  for (const name of names.otherClasses) if (code.includes(name)) return true
+  for (const name of names.otherClasses) {
+    if (jsLiteralSpellings(name).some((spelling) => code.includes(spelling))) return true
+  }
   if (names.variables.size > 0) {
     for (const [name] of code.matchAll(RE_CODE_VARIABLE)) if (names.variables.has(name)) return true
+  }
+  for (const name of names.escapedVariables) {
+    if (jsLiteralSpellings(name).some((spelling) => code.includes(spelling))) return true
   }
   return false
 }

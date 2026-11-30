@@ -745,6 +745,84 @@ describe('pandacssPlugin', () => {
     }
   })
 
+  test('keeps the CSS import for escaped names and inlined keyframe tokens', async () => {
+    // Panda escapes `.` in `--spacing-0\.5` and `;` `"` in `.content_\"a\;b\"`, and writes those
+    // escapes into the rendered JS string. `token('animations.spin')` inlines to a string that
+    // only names the `@keyframes`. An inlined color still needs nothing from the stylesheet.
+    const cwd = copyFixture(
+      'escaped-usage',
+      [
+        "import {defineConfig, type Config} from '@pandacss/dev'",
+        '',
+        'export default defineConfig({',
+        '  presets: [],',
+        '  preflight: false,',
+        "  include: ['./src/**/*.ts'],",
+        "  exclude: ['./src/**/*.test.ts'],",
+        "  outdir: 'styled-system',",
+        "  outExtension: 'js',",
+        "  importMap: '#styled-system',",
+        '  theme: {',
+        '    extend: {',
+        "      keyframes: {spin: {to: {transform: 'rotate(360deg)'}}},",
+        '      tokens: {',
+        "        colors: {brand: {value: '#f03e2f'}},",
+        "        spacing: {'0.5': {value: '0.125rem'}},",
+        "        animations: {spin: {value: 'spin 1s linear infinite'}},",
+        '      },',
+        '    },',
+        '  },',
+        "  utilities: {color: {values: 'colors'}, content: {}, width: {}},",
+        '} satisfies Config)',
+        '',
+      ].join('\n'),
+    )
+    const sources: Record<string, string> = {
+      'color.ts':
+        "import {token} from '#styled-system/tokens'\n\nexport const color: string = token('colors.brand')\n",
+      'half.ts':
+        "import {token} from '#styled-system/tokens'\n\nexport const half: string = token.var('spacing.0.5')\n",
+      'spin.ts':
+        "import {token} from '#styled-system/tokens'\n\nexport const motion: string = token('animations.spin')\n",
+      'quoted.ts': `import {css} from '#styled-system/css'\n\nexport const quoted: string = css({content: '"a;b"'})\n`,
+      'cant.ts': `import {css} from '#styled-system/css'\n\nexport const cant: string = css({content: "\\"can't\\""})\n`,
+      'width.ts':
+        "import {css} from '#styled-system/css'\n\nexport const width: string = css({width: 'calc(100% - 1px)'})\n",
+    }
+    for (const [file, source] of Object.entries(sources)) {
+      writeFileSync(path.join(cwd, 'src', file), source)
+    }
+    const bundle = await rolldown({
+      cwd,
+      input: Object.fromEntries(
+        Object.keys(sources).map((file) => [
+          file.replace(/\.ts$/, ''),
+          path.join(cwd, 'src', file),
+        ]),
+      ),
+      plugins: [pandacssPlugin({cwd, inject: true, transform: true})],
+    })
+    try {
+      const {output} = await bundle.generate({format: 'esm'})
+      const importsCss = (name: string) => {
+        const chunk = output.find(
+          (item) => item.type === 'chunk' && item.isEntry && item.fileName === `${name}.js`,
+        )
+        if (!chunk || chunk.type !== 'chunk') expect.unreachable(`expected ${name}.js`)
+        return chunk.code.includes('bundle.css')
+      }
+      expect(importsCss('color')).toBe(false)
+      expect(importsCss('half')).toBe(true)
+      expect(importsCss('spin')).toBe(true)
+      expect(importsCss('quoted')).toBe(true)
+      expect(importsCss('cant')).toBe(true)
+      expect(importsCss('width')).toBe(true)
+    } finally {
+      await bundle.close()
+      rmSync(cwd, {recursive: true, force: true})
+    }
+  })
+
   test('emits the stylesheet an injected import loads, even when it ends up empty', async () => {
     // Without tokens, globals or a preflight, `css({})` extracts nothing. Rewritten, nothing in
     // the output refers to the stylesheet, so neither the import nor the file is emitted. Left to
