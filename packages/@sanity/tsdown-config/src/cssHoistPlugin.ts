@@ -55,16 +55,15 @@ type ChunkEdit = Range & {text: string}
  *
  * It runs on the emitted bundle (`generateBundle`), so it only sees what survives in the
  * output: an import that tree-shaking dropped is no edge, and neither is a type-only import.
- * Each entry receives the CSS imports of the non-entry chunks it can load, deduplicated and
- * never in front of a CSS import the entry already has. Those reached through static imports
- * go where they would have run (or after the entry's last own CSS import, if that is later),
- * and those reached only through a dynamic `import()` go after the entry's last import, so a
- * lazy chunk's styles load with the entry. The traversal stops at other entries, which carry
- * their own CSS.
+ * Each entry receives the CSS imports of the non-entry chunks it can load, deduplicated. Those
+ * reached through a static import go right in front of it, where they would have run, and those
+ * reached only through a dynamic `import()` go after the entry's last import, so a lazy chunk's
+ * styles load with the entry. The traversal stops at other entries, which carry their own CSS.
  *
- * A CSS import that runs after another entry chunk's styles in the original order (a chunk that
- * imports an entry, then a stylesheet) stays where it is, since moving it in front of the entry
- * would change the cascade. Imports of external packages are not inspected, so a hoisted
+ * Where moving a CSS import would change the order stylesheets run in, it stays where it is:
+ * when the static import that reaches it comes before one of the entry's own CSS imports (such
+ * as an injected `bundle.css`), and when it runs after another entry chunk's styles in the
+ * original order (a chunk that imports an entry, then a stylesheet). Imports of external packages are not inspected, so a hoisted
  * stylesheet can run before one that an external package imports itself. A build with inline
  * sourcemaps is left as it is.
  *
@@ -126,8 +125,7 @@ export function cssHoistPlugin(): TsdownPlugin {
           const steps = planEntry(entryFile, graph, reached, pinned)
           const entryDir = path.posix.dirname(entryFile)
           const hoists: CssHoist[] = []
-          // Hoisted imports never run before the entry's own: a stylesheet it imports itself
-          // already runs first, and the others go after its last own import
+          // A stylesheet the entry imports itself is not repeated
           const own = steps.flatMap((step) => (step.kind === 'own' ? [step] : []))
           const kept = new Set(own.map(({key}) => key))
           const lastOwn = own.at(-1)?.statement
@@ -136,11 +134,9 @@ export function cssHoistPlugin(): TsdownPlugin {
           for (const step of steps) {
             if (step.kind === 'own') continue
 
-            const behindOwn =
-              step.kind === 'static' && lastOwn !== undefined && step.statement.start < lastOwn.end
-            if (behindOwn && step.crossesEntryStyles) {
-              // Moving these after the entry's last own import would run them after the styles
-              // of the entry that the same import loads
+            if (step.kind === 'static' && lastOwn && step.statement.start < lastOwn.end) {
+              // In front of the import, they would run before the entry's own CSS; after its last
+              // own CSS import, after the code that imports them and whatever else runs between
               for (const {statement} of step.imports) pinned.add(statement)
               continue
             }
@@ -153,10 +149,7 @@ export function cssHoistPlugin(): TsdownPlugin {
             )
             let edit: ChunkEdit
             if (step.kind === 'static') {
-              edit =
-                behindOwn && lastOwn
-                  ? insertAfter(code, lastOwn, specifiers)
-                  : insertBefore(code, step.statement, specifiers)
+              edit = insertBefore(code, step.statement, specifiers)
             } else if (lastImport) {
               edit = insertAfter(code, lastImport, specifiers)
             } else {
@@ -202,13 +195,7 @@ type PlanStep =
   /** The entry's own CSS import. */
   | {kind: 'own'; statement: Extract<ChunkStatement, {kind: 'css'}>; key: string}
   /** The CSS imports collected from the chunks a static import of the entry brings in. */
-  | {
-      kind: 'static'
-      statement: Extract<ChunkStatement, {kind: 'chunk'}>
-      imports: HoistedImport[]
-      /** Whether the import also runs another entry's styles, after `imports`. */
-      crossesEntryStyles: boolean
-    }
+  | {kind: 'static'; statement: Extract<ChunkStatement, {kind: 'chunk'}>; imports: HoistedImport[]}
   /** The CSS imports collected from the chunks the entry can only load with `import()`. */
   | {kind: 'dynamic'; imports: HoistedImport[]}
 
@@ -290,8 +277,7 @@ function planEntry(
     }
     if (members.has(statement.file)) continue
     afterEntryStyles = false
-    const imports = collect(statement.file)
-    steps.push({kind: 'static', statement, imports, crossesEntryStyles: afterEntryStyles})
+    steps.push({kind: 'static', statement, imports: collect(statement.file)})
   }
 
   const dynamic: HoistedImport[] = []

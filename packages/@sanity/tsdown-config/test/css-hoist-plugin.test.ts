@@ -164,52 +164,93 @@ describe('cssHoistPlugin', () => {
       'a.js': {
         isEntry: true,
         imports: ['shared.js'],
-        code: 'import "./shared.js";\nimport "dep/styles.css";\nexport const a = 1;\n',
+        code: 'import "dep/styles.css";\nimport "./shared.js";\nexport const a = 1;\n',
       },
       'shared.js': {code: 'import "dep/styles.css";\n'},
     })
 
     expect(code['a.js']).toBe(
-      'import "./shared.js";\nimport "dep/styles.css";\nexport const a = 1;\n',
+      'import "dep/styles.css";\nimport "./shared.js";\nexport const a = 1;\n',
     )
     expect(code['shared.js']).toBe('')
     expect(hoists.has(outFile('a.js'))).toBe(false)
   })
 
-  test('never puts a hoisted import in front of a CSS import the entry already has', () => {
-    const {code} = run({
+  test('hoists after the CSS imports the entry already has, and keeps the rest in place', () => {
+    const chunks = {
       'index.js': {
         isEntry: true,
         imports: ['perspective.js', 'table.js', 'later.js'],
-        code: 'import {p} from "./perspective.js";\nimport {t} from "./table.js";\nimport "sanity/bundle.css";\nimport "@sanity/ui/styles.css";\nimport {l} from "./later.js";\nexport const x = [p, t, l];\n',
+        code: 'import {p} from "./perspective.js";\nimport "sanity/bundle.css";\nimport {t} from "./table.js";\nimport "@sanity/ui/styles.css";\nimport {l} from "./later.js";\nexport const x = [p, t, l];\n',
       },
       'perspective.js': {code: 'import "dep/perspective.css";\nexport const p = 1;\n'},
       'table.js': {
         code: 'import "@portabletext/plugin-table/ui/styles.css";\nexport const t = 1;\n',
       },
       'later.js': {code: 'import "dep/later.css";\nexport const l = 1;\n'},
-    })
+    }
+    const {code} = run(chunks)
 
-    // The two that ran before the entry's own go after its last one, in the order they ran; the
-    // one that ran after them stays where it ran
+    // In front of their imports, `perspective.js` and `table.js` would run their stylesheets
+    // before the entry's own; after them, only once their own code has run
     expect(code['index.js']).toBe(
-      'import {p} from "./perspective.js";\nimport {t} from "./table.js";\nimport "sanity/bundle.css";\nimport "@sanity/ui/styles.css";\nimport "dep/perspective.css";\nimport "@portabletext/plugin-table/ui/styles.css";\nimport "dep/later.css";\nimport {l} from "./later.js";\nexport const x = [p, t, l];\n',
+      'import {p} from "./perspective.js";\nimport "sanity/bundle.css";\nimport {t} from "./table.js";\nimport "@sanity/ui/styles.css";\nimport "dep/later.css";\nimport {l} from "./later.js";\nexport const x = [p, t, l];\n',
     )
+    expect(code['perspective.js']).toBe(chunks['perspective.js'].code)
+    expect(code['table.js']).toBe(chunks['table.js'].code)
+    expect(code['later.js']).toBe('export const l = 1;\n')
   })
 
-  test('puts a hoisted import after the CSS import it shares a line with', () => {
+  test('keeps a stylesheet in its chunk when the chunk is imported before an own CSS import', () => {
+    const chunks = {
+      'a.js': {
+        isEntry: true,
+        imports: ['shared.js'],
+        code: 'import {s} from "./shared.js";\nimport "dep/own.css";\nexport const a = s;\n',
+      },
+      'shared.js': {code: 'import "dep/shared.css";\nexport const s = getComputedStyle;\n'},
+    }
+    const {code, hoists} = run(chunks)
+
+    // After `dep/own.css`, `dep/shared.css` would only load once `shared.js` has initialized
+    expect(code['a.js']).toBe(chunks['a.js'].code)
+    expect(code['shared.js']).toBe(chunks['shared.js'].code)
+    expect(hoists.size).toBe(0)
+  })
+
+  test('keeps the stylesheets in place across an entry the root imports before its own CSS', () => {
+    const chunks = {
+      'a.js': {
+        isEntry: true,
+        imports: ['shared.js', 'b.js'],
+        code: 'import "./shared.js";\nimport "./b.js";\nimport "dep/own.css";\n',
+      },
+      'b.js': {isEntry: true, code: 'import "dep/entry.css";\n'},
+      'shared.js': {code: 'import "dep/shared.css";\n'},
+    }
+    const {code} = run(chunks)
+
+    // `dep/shared.css` -> `dep/entry.css` -> `dep/own.css` stays the order they run in
+    expect(code).toEqual({
+      'a.js': chunks['a.js'].code,
+      'b.js': chunks['b.js'].code,
+      'shared.js': chunks['shared.js'].code,
+    })
+  })
+
+  test('hoists in front of an import that follows an imported entry', () => {
     const {code} = run({
       'a.js': {
         isEntry: true,
-        imports: ['table.js'],
-        code: 'import {t} from "./table.js";\nimport "sanity/bundle.css"; export const a = t;\n',
+        imports: ['b.js', 'shared.js'],
+        code: 'import "./b.js";\nimport "./shared.js";\n',
       },
-      'table.js': {code: 'import "dep/table.css";\nexport const t = 1;\n'},
+      'b.js': {isEntry: true, code: 'import "dep/entry.css";\n'},
+      'shared.js': {code: 'import "dep/shared.css";\n'},
     })
 
-    expect(code['a.js']).toBe(
-      'import {t} from "./table.js";\nimport "sanity/bundle.css";import "dep/table.css"; export const a = t;\n',
-    )
+    expect(code['a.js']).toBe('import "./b.js";\nimport "dep/shared.css";\nimport "./shared.js";\n')
+    expect(code['shared.js']).toBe('')
   })
 
   test('rewrites a relative specifier for the directory of the chunk it moves into', () => {
