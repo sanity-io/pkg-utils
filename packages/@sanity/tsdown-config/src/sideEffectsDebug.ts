@@ -40,14 +40,14 @@ export interface CssHoist {
   lazy: boolean
   /**
    * Why `fromChunk` still carries the import: it is an entry, which keeps its own CSS imports, or
-   * another entry needs it there to keep the order its stylesheets run in.
+   * moving it out would change the order stylesheets run in.
    */
   alsoKept?: 'entry' | 'order'
 }
 
 /**
- * A CSS import that `sanity-css-hoist` left in a non-entry chunk, because moving it into `entry`
- * would change the order that entry's stylesheets run in.
+ * A CSS import that `sanity-css-hoist` left in a non-entry chunk, because moving it would change
+ * the order the stylesheets of `entry` run in.
  */
 export interface CssKept {
   plugin: string
@@ -263,7 +263,7 @@ function formatSideEffectsReport(options: {
           const kept = chunk.kept.find((entry) => entry.specifier === specifier)
           lines.push(
             kept
-              ? `    reason: imports "${specifier}", kept from the source: ${kept.plugin} leaves it in place, since moving it into ${kept.entry} would change the order its stylesheets run in`
+              ? `    reason: imports "${specifier}", kept from the source: ${kept.plugin} leaves it in place, since moving it would change the order the stylesheets of ${kept.entry} run in`
               : `    reason: imports "${specifier}", kept from the source`,
           )
           for (const {chain} of matching) lines.push(`      ${formatChain(chain)}`)
@@ -289,7 +289,7 @@ function describeHoist(hoist: CssHoist): string {
     case 'entry':
       return `${upFront} ${hoist.fromChunk} is an entry, and keeps its own import`
     case 'order':
-      return `${upFront} ${hoist.fromChunk} still carries it, for an entry that needs it there to keep the order its stylesheets run in`
+      return `${upFront} ${hoist.fromChunk} still carries it, since moving it out would change the order stylesheets run in`
     default:
       return hoist.alsoKept satisfies never
   }

@@ -516,6 +516,63 @@ describe('cssHoistPlugin', () => {
     ])
   })
 
+  test('does not copy the CSS of a lazily loaded entry ahead of where another entry runs it', () => {
+    const chunks = {
+      'a.js': {
+        isEntry: true,
+        imports: ['b.js', 'c.js'],
+        code: 'import "./b.js";\nimport "dep/own.css";\nimport "./c.js";\n',
+      },
+      'b.js': {
+        isEntry: true,
+        dynamicImports: ['c.js'],
+        code: 'export const load = () => import("./c.js");\n',
+      },
+      'c.js': {isEntry: true, code: 'import "dep/c.css";\n'},
+    }
+    const {code, hoists} = run(chunks)
+
+    // In `b.js`, `dep/c.css` would run ahead of `dep/own.css` in `a.js`
+    expect(code).toEqual(Object.fromEntries(Object.entries(chunks).map(([f, c]) => [f, c.code])))
+    expect(hoists.size).toBe(0)
+  })
+
+  test('loads the lazy CSS of an entry that more stylesheets run after up front, after them', () => {
+    const {code, hoists, kept} = run({
+      'a.js': {
+        isEntry: true,
+        imports: ['b.js'],
+        code: 'import "./b.js";\nimport "dep/own.css";\n',
+      },
+      'b.js': {isEntry: true, imports: ['c.js'], code: 'import "./c.js";\n'},
+      'c.js': {
+        isEntry: true,
+        dynamicImports: ['lazy.js'],
+        code: 'export const load = () => import("./lazy.js");\n',
+      },
+      'lazy.js': {code: 'import "dep/lazy.css";\n'},
+    })
+
+    // At the end of `c.js` or `b.js`, `dep/lazy.css` would run ahead of `dep/own.css`; loaded
+    // without `a.js`, they leave it to load with the lazy chunk
+    expect(code['a.js']).toBe('import "./b.js";\nimport "dep/own.css";\nimport "dep/lazy.css";\n')
+    expect(code['b.js']).toBe('import "./c.js";\n')
+    expect(code['c.js']).toBe('export const load = () => import("./lazy.js");\n')
+    expect(code['lazy.js']).toBe('import "dep/lazy.css";\n')
+    expect(hoists.get(outFile('a.js'))).toEqual([
+      {
+        plugin: 'sanity-css-hoist',
+        specifier: 'dep/lazy.css',
+        fromChunk: 'lazy.js',
+        lazy: true,
+        alsoKept: 'order',
+      },
+    ])
+    expect(kept.get(outFile('lazy.js'))).toEqual([
+      {plugin: 'sanity-css-hoist', specifier: 'dep/lazy.css', entry: 'a.js'},
+    ])
+  })
+
   test('puts hoisted CSS after the hashbang and directive prologue', () => {
     const {code} = run({
       'cli.js': {

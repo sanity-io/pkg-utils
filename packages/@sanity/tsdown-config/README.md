@@ -424,7 +424,9 @@ export default defineConfig({
   the static import that reaches it comes before one of the entry's own CSS imports, such as the
   `bundle.css` import that [`panda`](#panda) injects, and when it runs after another entry's
   styles. Both only happen behind static imports: an entry that only loads such a chunk through
-  `import()` still gets a copy, up front.
+  `import()` still gets a copy, up front. But an entry's lazy CSS would also run wherever another
+  entry imports it: when that entry runs more stylesheets after it, the lazy CSS stays in its
+  chunk, and the importing entry loads it up front after its own stylesheets instead.
 - A relative specifier's query (`./theme.css?inline`) is kept as written, and hoisted imports go
   after a hashbang and directives such as `"use client"`.
 - Imports of external packages are not inspected: a hoisted stylesheet can run before a

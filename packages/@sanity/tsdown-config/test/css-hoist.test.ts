@@ -175,10 +175,10 @@ describe('experimental.hoistCssImportsToEntry', () => {
 
     expect(output).toContain('sideEffects of @fixtures/hoist-kept-css-library: 3 files')
     expect(output).toMatch(
-      /\.\/dist\/b\.js\n {4}reason: imports "dummy-side-effects\/styles\.css", hoisted by sanity-css-hoist from (shared-[\w-]+\.js), which this entry loads with import\(\), so the stylesheet loads up front; \1 still carries it, for an entry that needs it there to keep the order its stylesheets run in\n/,
+      /\.\/dist\/b\.js\n {4}reason: imports "dummy-side-effects\/styles\.css", hoisted by sanity-css-hoist from (shared-[\w-]+\.js), which this entry loads with import\(\), so the stylesheet loads up front; \1 still carries it, since moving it out would change the order stylesheets run in\n/,
     )
     expect(output).toMatch(
-      /\.\/dist\/shared-[\w-]+\.js {2}\[HASHED CHUNK: shared chunk, not an entry\]\n {4}reason: imports "dummy-side-effects\/styles\.css", kept from the source: sanity-css-hoist leaves it in place, since moving it into a\.js would change the order its stylesheets run in\n {6}src\/a\.ts -> src\/shared\.ts -> dummy-side-effects\/styles\.css\n/,
+      /\.\/dist\/shared-[\w-]+\.js {2}\[HASHED CHUNK: shared chunk, not an entry\]\n {4}reason: imports "dummy-side-effects\/styles\.css", kept from the source: sanity-css-hoist leaves it in place, since moving it would change the order the stylesheets of a\.js run in\n {6}src\/a\.ts -> src\/shared\.ts -> dummy-side-effects\/styles\.css\n/,
     )
   })
 })
