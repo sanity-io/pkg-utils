@@ -374,6 +374,56 @@ sanity:side-effects sideEffects of my-package: 3 files
 
 Nothing is logged, and the build is unchanged, when the namespace is not enabled.
 
+## experimental
+
+Options that are not covered by semver: they can change behavior, or be removed, in a minor
+version.
+
+### `hoistCssImportsToEntry`
+
+Moves the CSS imports that Rolldown leaves in content-hashed chunks into the entry chunks that
+can load them, so those chunks stop being side-effectful and drop out of
+[`sideEffects`](#sideeffects). This is what [`@tsdown/css`'s merged
+mode](https://tsdown.dev/options/css#merged-mode-default) and Vite's `cssCodeSplit: false` do for
+the CSS they bundle, for the CSS imports that stay imports in the output, like
+`import "@portabletext/plugin-table/ui/styles.css"`. The source keeps each CSS import next to its
+component; only the output changes. Entries keep the CSS imports they already have.
+
+```ts
+import {defineConfig} from '@sanity/tsdown-config'
+
+export default defineConfig({
+  tsconfig: 'tsconfig.dist.json',
+  experimental: {hoistCssImportsToEntry: true},
+})
+```
+
+```diff
+ // dist/index.js
++import "@portabletext/plugin-table/ui/styles.css"
+ import {TablePlugin} from "./TablePlugin-9f2c1b.js"
+
+ // dist/TablePlugin-9f2c1b.js
+-import "@portabletext/plugin-table/ui/styles.css"
+ export function TablePlugin() {}
+```
+
+- Only imports that survive in the output count. A type-only import is erased, so an entry that
+  only imports types from a module gains none of its CSS.
+- Bare specifiers and relative ones are both moved; a relative specifier is rewritten for the
+  entry it moves into. Each entry gets the imports once each, never in front of a CSS import it
+  already has, such as the `bundle.css` import that [`panda`](#panda) injects.
+- Imports reached through static imports go where they would have run. Those reached only through
+  a dynamic `import()` go after the entry's last import: a lazy chunk's styles load with the
+  entry instead of with the lazy chunk.
+- The traversal stops at other entries, which carry their own CSS. A stylesheet that runs after
+  another entry's styles stays where it is, so the cascade doesn't change.
+- Imports of external packages are not inspected: a hoisted stylesheet can run before a
+  stylesheet that an external package imports itself.
+- Only ESM output is rewritten, and a build with inline sourcemaps is left as it is.
+- `DEBUG=sanity:side-effects` reports `hoisted by sanity-css-hoist from <chunk>` for each moved
+  import.
+
 ## dts
 
 tsdown's [`dts` option](https://tsdown.dev/options/dts) is passed through as-is. By default tsdown

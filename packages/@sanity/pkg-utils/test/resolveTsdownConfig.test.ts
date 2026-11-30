@@ -204,6 +204,20 @@ test('forwards `bundleAnalyzer` to @sanity/tsdown-config', async () => {
   })
 })
 
+test('forwards `experimental` to @sanity/tsdown-config', async () => {
+  const disabled = createContext({})
+  const [disabledBuild] = resolveTsdownBuilds(disabled)
+  if (!disabledBuild) throw new Error('expected a build')
+  const disabledConfig = await resolveTsdownConfig(disabled, disabledBuild, {clean: false})
+  expect(pluginNames(disabledConfig)).not.toContain('sanity-css-hoist')
+
+  const enabled = createContext({experimental: {hoistCssImportsToEntry: true}})
+  const [enabledBuild] = resolveTsdownBuilds(enabled)
+  if (!enabledBuild) throw new Error('expected a build')
+  const enabledConfig = await resolveTsdownConfig(enabled, enabledBuild, {clean: false})
+  expect(pluginNames(enabledConfig)).toContain('sanity-css-hoist')
+})
+
 test('keeps `babel` as the default `reactCompiler` transform', async () => {
   // pkg-utils pins `'babel'` before forwarding — tsdown-config defaults to `'oxc'` since 0.27
   for (const reactCompiler of [true, {target: '18'}] as const) {

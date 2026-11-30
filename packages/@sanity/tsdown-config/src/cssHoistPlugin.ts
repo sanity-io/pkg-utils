@@ -1,0 +1,535 @@
+import path from 'node:path'
+import type {parseAst} from 'rolldown/parseAst'
+import type {Rolldown, TsdownPlugin} from 'tsdown'
+import type {CssHoist} from './sideEffectsDebug.ts'
+
+/** Matches rendered `.d.ts`/`.d.mts`/`.d.cts` chunk file names. */
+const RE_DTS = /\.d\.[cm]?ts$/
+/** Matches the JS files that can carry a CSS import. */
+const RE_JS_CHUNK = /\.m?js$/
+/** Matches a specifier that names a stylesheet, with or without a query. */
+const RE_CSS_SPECIFIER = /\.css(?:\?.*)?$/
+/** Matches an inline `//# sourceMappingURL=data:` comment, whose map this plugin cannot rewrite. */
+const RE_INLINE_SOURCEMAP = /sourceMappingURL=data:/
+const RE_BLANK = /^[ \t]*$/
+
+/** The ESTree `this.parse()` returns. */
+type Program = ReturnType<typeof parseAst>
+
+interface Range {
+  start: number
+  end: number
+}
+
+/** An emitted top-level statement that matters to the hoisting, in evaluation order. */
+type ChunkStatement =
+  /** A side-effect import (`import "x.css"`) of a stylesheet. */
+  | (Range & {kind: 'css'; specifier: string})
+  /** A static import or re-export of another emitted chunk. */
+  | (Range & {kind: 'chunk'; file: string})
+
+/** The stylesheet a CSS import in a chunk resolves to. */
+interface CssTarget {
+  /** Identifies the stylesheet across chunks, for deduplication. */
+  key: string
+  /** The `outDir`-relative path of a relative specifier, `undefined` for a bare specifier. */
+  file: string | undefined
+}
+
+/** A CSS import to move into a root chunk, with where it came from. */
+interface HoistedImport {
+  target: CssTarget
+  /** The specifier as written in the chunk the import is hoisted from. */
+  original: string
+  /** The chunk the import is hoisted from. */
+  fromChunk: string
+  statement: Extract<ChunkStatement, {kind: 'css'}>
+}
+
+type ChunkEdit = Range & {text: string}
+
+/**
+ * A tsdown plugin behind `experimental.hoistCssImportsToEntry`: it moves the CSS imports that
+ * Rolldown left in content-hashed chunks into the entry chunks that can load them, so those
+ * chunks stop being side-effectful. Only ESM output is rewritten.
+ *
+ * It runs on the emitted bundle (`generateBundle`), so it only sees what survives in the
+ * output: an import that tree-shaking dropped is no edge, and neither is a type-only import.
+ * Each entry receives the CSS imports of the non-entry chunks it can load, deduplicated and
+ * never in front of a CSS import the entry already has. Those reached through static imports
+ * go where they would have run (or after the entry's last own CSS import, if that is later),
+ * and those reached only through a dynamic `import()` go after the entry's last import, so a
+ * lazy chunk's styles load with the entry. The traversal stops at other entries, which carry
+ * their own CSS.
+ *
+ * A CSS import that runs after another entry chunk's styles in the original order (a chunk that
+ * imports an entry, then a stylesheet) stays where it is, since moving it in front of the entry
+ * would change the cascade. Imports of external packages are not inspected, so a hoisted
+ * stylesheet can run before one that an external package imports itself. A build with inline
+ * sourcemaps is left as it is.
+ *
+ * @internal
+ */
+export function cssHoistPlugin(): TsdownPlugin {
+  /** Keyed by absolute output path, for `DEBUG=sanity:side-effects`. */
+  const cssHoists = new Map<string, CssHoist[]>()
+
+  return {
+    name: 'sanity-css-hoist',
+    api: {cssHoists},
+
+    generateBundle: {
+      order: 'post',
+      handler(outputOptions, bundle) {
+        if (outputOptions.format !== 'es') return
+
+        const chunks = new Map<string, Rolldown.OutputChunk>()
+        for (const output of Object.values(bundle)) {
+          if (
+            output.type === 'chunk' &&
+            RE_JS_CHUNK.test(output.fileName) &&
+            !RE_DTS.test(output.fileName) &&
+            !output.name.endsWith('.d')
+          ) {
+            chunks.set(output.fileName, output)
+          }
+        }
+        const codes = [...chunks.values()].map(({code}) => code)
+        if (!codes.some((code) => code.includes('.css'))) return
+        if (codes.some((code) => RE_INLINE_SOURCEMAP.test(code))) return
+
+        const statements = new Map<string, ChunkStatement[]>()
+        for (const chunk of chunks.values()) {
+          statements.set(
+            chunk.fileName,
+            scanStatements(this.parse(chunk.code), chunk, (file) => chunks.has(file)),
+          )
+        }
+        const graph: ChunkGraph = {
+          statements,
+          isEntry: (file) => chunks.get(file)?.isEntry === true,
+          dynamicImports: (file) =>
+            (chunks.get(file)?.dynamicImports ?? []).filter((target) => chunks.has(target)),
+        }
+
+        const reached = new Set<string>()
+        const pinned = new Set<ChunkStatement>()
+        const edits = new Map<string, ChunkEdit[]>()
+        const addEdit = (file: string, edit: ChunkEdit) => {
+          edits.set(file, [...(edits.get(file) ?? []), edit])
+        }
+        const outDir = outputOptions.dir ?? ''
+
+        for (const entry of chunks.values()) {
+          if (!entry.isEntry) continue
+          const {code, fileName: entryFile} = entry
+          const steps = planEntry(entryFile, graph, reached, pinned)
+          const entryDir = path.posix.dirname(entryFile)
+          const hoists: CssHoist[] = []
+          // Hoisted imports never run before the entry's own: a stylesheet it imports itself
+          // already runs first, and the others go after its last own import
+          const own = steps.flatMap((step) => (step.kind === 'own' ? [step] : []))
+          const kept = new Set(own.map(({key}) => key))
+          const lastOwn = own.at(-1)?.statement
+          const lastImport = statements.get(entryFile)?.at(-1)
+
+          for (const step of steps) {
+            if (step.kind === 'own') continue
+
+            const behindOwn =
+              step.kind === 'static' && lastOwn !== undefined && step.statement.start < lastOwn.end
+            if (behindOwn && step.crossesEntryStyles) {
+              // Moving these after the entry's last own import would run them after the styles
+              // of the entry that the same import loads
+              for (const {statement} of step.imports) pinned.add(statement)
+              continue
+            }
+            const imports = step.imports.filter(({target}) => !kept.has(target.key))
+            for (const {target} of imports) kept.add(target.key)
+            if (imports.length === 0) continue
+
+            const specifiers = imports.map(({target, original}) =>
+              target.file === undefined ? original : relativeSpecifier(entryDir, target.file),
+            )
+            let edit: ChunkEdit
+            if (step.kind === 'static') {
+              edit =
+                behindOwn && lastOwn
+                  ? insertAfter(code, lastOwn, specifiers)
+                  : insertBefore(code, step.statement, specifiers)
+            } else if (lastImport) {
+              edit = insertAfter(code, lastImport, specifiers)
+            } else {
+              edit = {start: 0, end: 0, text: `${importStatements(specifiers).join('\n')}\n`}
+            }
+            addEdit(entryFile, edit)
+            for (const [index, {fromChunk}] of imports.entries()) {
+              hoists.push({plugin: 'sanity-css-hoist', specifier: specifiers[index]!, fromChunk})
+            }
+          }
+
+          const file = path.resolve(outDir, entryFile)
+          if (hoists.length > 0) cssHoists.set(file, hoists)
+          else cssHoists.delete(file)
+        }
+
+        // Every entry that can load a reached chunk has collected its CSS imports, except the
+        // ones pinned in place
+        for (const file of reached) {
+          const {code} = chunks.get(file)!
+          for (const statement of statements.get(file) ?? []) {
+            if (statement.kind === 'css' && !pinned.has(statement)) {
+              addEdit(file, {...(ownLine(code, statement) ?? statement), text: ''})
+            }
+          }
+        }
+
+        for (const [file, chunkEdits] of edits) applyEdits(chunks.get(file)!, chunkEdits, bundle)
+      },
+    },
+  }
+}
+
+interface ChunkGraph {
+  statements: Map<string, ChunkStatement[]>
+  isEntry: (file: string) => boolean
+  /** The emitted chunks that `file` imports with `import()`. */
+  dynamicImports: (file: string) => string[]
+}
+
+/** One step of an entry's plan, in the order the stylesheets would have run. */
+type PlanStep =
+  /** The entry's own CSS import. */
+  | {kind: 'own'; statement: Extract<ChunkStatement, {kind: 'css'}>; key: string}
+  /** The CSS imports collected from the chunks a static import of the entry brings in. */
+  | {
+      kind: 'static'
+      statement: Extract<ChunkStatement, {kind: 'chunk'}>
+      imports: HoistedImport[]
+      /** Whether the import also runs another entry's styles, after `imports`. */
+      crossesEntryStyles: boolean
+    }
+  /** The CSS imports collected from the chunks the entry can only load with `import()`. */
+  | {kind: 'dynamic'; imports: HoistedImport[]}
+
+/**
+ * Collects, for one entry, the CSS imports of the non-entry chunks it can load. Chunks that are
+ * reached are added to `reached`. A CSS import that runs after another entry chunk with styles,
+ * within what one import brings in, is added to `pinned` instead: hoisting it in front of that
+ * import would run it before the other entry's styles.
+ */
+function planEntry(
+  entryFile: string,
+  graph: ChunkGraph,
+  reached: Set<string>,
+  pinned: Set<ChunkStatement>,
+): PlanStep[] {
+  const {statements, isEntry} = graph
+  const seen = new Set<string>()
+  const members = new Set<string>([entryFile])
+  /** Entries whose styles have already run where the current import is. */
+  const ranEntries = new Set<string>()
+  const lazy: string[] = [...graph.dynamicImports(entryFile)]
+  let afterEntryStyles = false
+
+  /**
+   * Whether running `entry` here loads a stylesheet that has not run yet. Chunks the entry being
+   * planned has already started on are not run again, so they don't count, and neither do
+   * stylesheets it already imports or collected.
+   */
+  const runsNewStylesheet = (entry: string): boolean => {
+    const visited = new Set([...members, ...ranEntries])
+    const visit = (file: string): boolean => {
+      visited.add(file)
+      return (statements.get(file) ?? []).some((statement) =>
+        statement.kind === 'css'
+          ? !seen.has(resolveTarget(file, statement.specifier).key)
+          : !visited.has(statement.file) && visit(statement.file),
+      )
+    }
+    return visit(entry)
+  }
+
+  const collect = (file: string): HoistedImport[] => {
+    members.add(file)
+    reached.add(file)
+    lazy.push(...graph.dynamicImports(file))
+    const collected: HoistedImport[] = []
+    for (const statement of statements.get(file) ?? []) {
+      if (statement.kind === 'css') {
+        const target = resolveTarget(file, statement.specifier)
+        if (seen.has(target.key)) continue
+        if (afterEntryStyles) {
+          pinned.add(statement)
+          continue
+        }
+        seen.add(target.key)
+        collected.push({target, original: statement.specifier, fromChunk: file, statement})
+      } else if (isEntry(statement.file)) {
+        if (ranEntries.has(statement.file)) continue
+        ranEntries.add(statement.file)
+        if (runsNewStylesheet(statement.file)) afterEntryStyles = true
+      } else if (!members.has(statement.file)) {
+        collected.push(...collect(statement.file))
+      }
+    }
+    return collected
+  }
+
+  const steps: PlanStep[] = []
+  for (const statement of statements.get(entryFile) ?? []) {
+    if (statement.kind === 'css') {
+      const {key} = resolveTarget(entryFile, statement.specifier)
+      seen.add(key)
+      steps.push({kind: 'own', statement, key})
+      continue
+    }
+    if (isEntry(statement.file)) {
+      ranEntries.add(statement.file)
+      continue
+    }
+    if (members.has(statement.file)) continue
+    afterEntryStyles = false
+    const imports = collect(statement.file)
+    steps.push({kind: 'static', statement, imports, crossesEntryStyles: afterEntryStyles})
+  }
+
+  const dynamic: HoistedImport[] = []
+  for (const file of lazy) {
+    if (members.has(file) || isEntry(file)) continue
+    afterEntryStyles = false
+    dynamic.push(...collect(file))
+  }
+  steps.push({kind: 'dynamic', imports: dynamic})
+  return steps
+}
+
+/** The stylesheet a CSS specifier written in `file` resolves to; bare specifiers stay as they are. */
+function resolveTarget(file: string, specifier: string): CssTarget {
+  if (!specifier.startsWith('.')) return {key: `bare:${specifier}`, file: undefined}
+  const resolved = path.posix.join(path.posix.dirname(file), specifier)
+  return {key: `file:${resolved}`, file: resolved}
+}
+
+/** The specifier that makes a chunk in `dir` import the `outDir`-relative `file`. */
+function relativeSpecifier(dir: string, file: string): string {
+  const relative = path.posix.relative(dir, file)
+  return relative.startsWith('../') ? relative : `./${relative}`
+}
+
+/**
+ * The top-level statements of a chunk that import a stylesheet for its side effects, or another
+ * emitted chunk, in evaluation order. Edges come from the emitted code, so a type-only import
+ * that Rolldown dropped is not among them.
+ */
+function scanStatements(
+  program: Program,
+  chunk: Rolldown.OutputChunk,
+  isChunk: (file: string) => boolean,
+): ChunkStatement[] {
+  const dir = path.posix.dirname(chunk.fileName)
+  // `chunk.imports` is the emitted static graph (externals included, hence `isChunk`): an edge
+  // in the code that is not listed there is not an edge
+  const emitted = new Set(chunk.imports)
+  const statements: ChunkStatement[] = []
+  for (const node of program.body) {
+    let specifier: string
+    if (node.type === 'ImportDeclaration') {
+      specifier = node.source.value
+      // `import "x.css" with {type: "css"}` is a CSS module script, not a side-effect import
+      if (
+        node.specifiers.length === 0 &&
+        node.attributes.length === 0 &&
+        RE_CSS_SPECIFIER.test(specifier)
+      ) {
+        statements.push({kind: 'css', specifier, start: node.start, end: node.end})
+        continue
+      }
+    } else if (
+      (node.type === 'ExportNamedDeclaration' || node.type === 'ExportAllDeclaration') &&
+      node.source
+    ) {
+      specifier = node.source.value
+    } else {
+      continue
+    }
+    if (!specifier.startsWith('.')) continue
+    const file = path.posix.join(dir, specifier)
+    if (emitted.has(file) && isChunk(file)) {
+      statements.push({kind: 'chunk', file, start: node.start, end: node.end})
+    }
+  }
+  return statements
+}
+
+/** The statement's own line(s), when nothing else shares them. */
+function ownLine(code: string, statement: Range): Range | undefined {
+  const lineStart = code.lastIndexOf('\n', statement.start - 1) + 1
+  const lineEnd = code.indexOf('\n', statement.end)
+  if (lineEnd === -1) return undefined
+  if (
+    !RE_BLANK.test(code.slice(lineStart, statement.start)) ||
+    !RE_BLANK.test(code.slice(statement.end, lineEnd))
+  ) {
+    return undefined
+  }
+  return {start: lineStart, end: lineEnd + 1}
+}
+
+function importStatements(specifiers: string[]): string[] {
+  return specifiers.map((specifier) => `import ${JSON.stringify(specifier)};`)
+}
+
+/** Inserts CSS imports in front of a statement, on lines of their own when it starts a line. */
+function insertBefore(code: string, before: Range, specifiers: string[]): ChunkEdit {
+  const inserted = importStatements(specifiers)
+  const own = ownLine(code, before)
+  return own
+    ? {start: own.start, end: own.start, text: `${inserted.join('\n')}\n`}
+    : {start: before.start, end: before.start, text: inserted.join('')}
+}
+
+/**
+ * Inserts CSS imports right after a CSS import, on lines of their own when it ends a line.
+ * Insertions at the same offset keep the order they are made in.
+ */
+function insertAfter(code: string, after: Range, specifiers: string[]): ChunkEdit {
+  const inserted = importStatements(specifiers)
+  const own = ownLine(code, after)
+  if (own) return {start: own.end, end: own.end, text: `${inserted.join('\n')}\n`}
+  const separator = code[after.end - 1] === ';' ? '' : ';'
+  return {start: after.end, end: after.end, text: separator + inserted.join('')}
+}
+
+/**
+ * Applies the edits to a chunk's code, and remaps its sourcemap through them: the `.map` asset
+ * that gets written, and `chunk.map`.
+ */
+function applyEdits(
+  chunk: Rolldown.OutputChunk,
+  edits: ChunkEdit[],
+  bundle: Rolldown.OutputBundle,
+): void {
+  const oldCode = chunk.code
+  // An insertion sorts before a removal at the same offset, so it is not swallowed by it
+  const ordered = edits.toSorted((a, b) => a.start - b.start || a.end - a.start - (b.end - b.start))
+  let code = ''
+  let offset = 0
+  for (const edit of ordered) {
+    code += oldCode.slice(offset, edit.start) + edit.text
+    offset = Math.max(offset, edit.end)
+  }
+  chunk.code = code + oldCode.slice(offset)
+
+  const remap = (mappings: string) => remapMappings(mappings, oldCode, chunk.code, ordered)
+  if (chunk.map) chunk.map.mappings = remap(chunk.map.mappings)
+  const asset = chunk.sourcemapFileName ? bundle[chunk.sourcemapFileName] : undefined
+  if (asset?.type === 'asset') {
+    const map: {mappings: string} = JSON.parse(
+      typeof asset.source === 'string' ? asset.source : new TextDecoder().decode(asset.source),
+    )
+    map.mappings = remap(map.mappings)
+    asset.source = JSON.stringify(map)
+  }
+}
+
+/** The offsets at which each line of `code` starts. */
+function lineStarts(code: string): number[] {
+  const starts = [0]
+  for (let index = code.indexOf('\n'); index !== -1; index = code.indexOf('\n', index + 1)) {
+    starts.push(index + 1)
+  }
+  return starts
+}
+
+/**
+ * Moves every mapping segment to where its generated position ends up after the edits (sorted,
+ * non-overlapping), and drops the segments of removed code.
+ */
+function remapMappings(
+  mappings: string,
+  oldCode: string,
+  newCode: string,
+  edits: ChunkEdit[],
+): string {
+  const oldStarts = lineStarts(oldCode)
+  const newStarts = lineStarts(newCode)
+  const lines: number[][][] = newStarts.map(() => [])
+  let next = 0
+  let delta = 0
+  let newLine = 0
+  for (const [line, segments] of decodeMappings(mappings).entries()) {
+    const lineStart = oldStarts[line]
+    if (lineStart === undefined) break
+    for (const segment of segments) {
+      const position = lineStart + segment[0]!
+      for (let edit = edits[next]; edit && edit.end <= position; edit = edits[++next]) {
+        delta += edit.text.length - (edit.end - edit.start)
+      }
+      const edit = edits[next]
+      if (edit && edit.start <= position && position < edit.end) continue
+      const moved = position + delta
+      while (newLine + 1 < newStarts.length && newStarts[newLine + 1]! <= moved) newLine++
+      lines[newLine]!.push([moved - newStarts[newLine]!, ...segment.slice(1)])
+    }
+  }
+  while (lines.length > 0 && lines.at(-1)!.length === 0) lines.pop()
+  return encodeMappings(lines)
+}
+
+const BASE64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+const BASE64_VALUES = new Map(BASE64.split('').map((char, index) => [char, index]))
+
+/** Decodes sourcemap `mappings` into absolute `[column, source, line, column, name]` segments. */
+function decodeMappings(mappings: string): number[][][] {
+  const state = [0, 0, 0, 0, 0]
+  return mappings.split(';').map((line) => {
+    state[0] = 0
+    return line
+      .split(',')
+      .filter(Boolean)
+      .map((segment) => {
+        const fields: number[] = []
+        let value = 0
+        let shift = 0
+        for (const char of segment) {
+          const digit = BASE64_VALUES.get(char) ?? 0
+          value += (digit & 31) << shift
+          shift += 5
+          if (digit & 32) continue
+          fields.push(value & 1 ? -(value >>> 1) : value >>> 1)
+          value = 0
+          shift = 0
+        }
+        return fields.map((field, index) => (state[index] = state[index]! + field))
+      })
+  })
+}
+
+/** Encodes absolute segments back into sourcemap `mappings`. */
+function encodeMappings(lines: number[][][]): string {
+  const state = [0, 0, 0, 0, 0]
+  return lines
+    .map((segments) => {
+      state[0] = 0
+      return segments
+        .map((segment) =>
+          segment
+            .map((field, index) => {
+              let value = field - state[index]!
+              state[index] = field
+              value = value < 0 ? (-value << 1) | 1 : value << 1
+              let encoded = ''
+              do {
+                const digit = value & 31
+                value >>>= 5
+                encoded += BASE64[value > 0 ? digit | 32 : digit]
+              } while (value > 0)
+              return encoded
+            })
+            .join(''),
+        )
+        .join(',')
+    })
+    .join(';')
+}

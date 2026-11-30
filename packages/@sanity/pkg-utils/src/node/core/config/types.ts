@@ -2,6 +2,7 @@ import type {PkgExports} from '@sanity/parse-package-json'
 import type {
   PackageBundleAnalyzerOptions,
   PackageCssOptions,
+  PackageExperimentalOptions,
   PackageTsdocCustomTag,
   PackageTsdocOptions,
   PackageTsdocRuleLevel,
@@ -17,6 +18,7 @@ export type {PkgExport, PkgExports} from '@sanity/parse-package-json'
 export type {
   PackageBundleAnalyzerOptions,
   PackageCssOptions,
+  PackageExperimentalOptions,
   PackageTsdocCustomTag,
   PackageTsdocOptions,
   PackageTsdocRuleLevel,
@@ -173,6 +175,14 @@ export interface PkgConfigOptions {
    */
   dts?: false | Extract<NonNullable<UserConfig['dts']>, object>
   exports?: PkgConfigProperty<PkgExports>
+  /**
+   * Experimental options, forwarded to `@sanity/tsdown-config` and not covered by semver — see
+   * `PackageExperimentalOptions`. `experimental.hoistCssImportsToEntry` moves the CSS
+   * imports that end up in shared, hashed chunks into the entry chunks that load them, so those
+   * chunks drop out of `package.json#sideEffects`.
+   * @alpha
+   */
+  experimental?: PackageExperimentalOptions
   /**
    * Packages to exclude from bundles.
    * Provide an array to merge with default exclusions, use a function to replace them:

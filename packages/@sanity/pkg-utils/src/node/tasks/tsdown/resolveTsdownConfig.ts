@@ -218,6 +218,7 @@ export async function resolveTsdownConfig(
     reactCompiler: reactCompilerOption,
     styledComponents: config?.styledComponents,
     bundleAnalyzer: config?.bundleAnalyzer,
+    experimental: config?.experimental,
     // Types-only builds still emit `.d.ts` files that deserve the check; watch mode skips it
     // so a failing TSDoc rule doesn't tear down the watcher on every save.
     tsdoc: options.watch ? false : tsdocOption,

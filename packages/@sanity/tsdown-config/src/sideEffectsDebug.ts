@@ -26,6 +26,22 @@ interface CssInjectionsApi {
   cssInjections: ReadonlyMap<string, CssInjection>
 }
 
+/**
+ * A CSS import that `sanity-css-hoist` (`experimental.hoistCssImportsToEntry`) moved into a
+ * chunk, as recorded on its `api.cssHoists`, keyed by the absolute path of that chunk.
+ */
+export interface CssHoist {
+  plugin: string
+  /** The specifier of the import in the chunk it was hoisted into. */
+  specifier: string
+  /** The output chunk that held the import before it was hoisted. */
+  fromChunk: string
+}
+
+interface CssHoistsApi {
+  cssHoists: ReadonlyMap<string, CssHoist[]>
+}
+
 /** Module ids from an entry module down to a module; `dynamic` marks a dynamic import edge. */
 type ModuleChain = {id: string; dynamic: boolean}[]
 
@@ -34,6 +50,7 @@ interface ChunkProvenance {
   /** The CSS imports the chunk's modules make that no chunk bundles, so they stay imports. */
   cssImports: {id: string; chain: ModuleChain}[]
   injections: {injection: CssInjection; chain: ModuleChain}[]
+  hoists: CssHoist[]
   /** From an entry module to the chunk's facade (or first) module. */
   chain: ModuleChain
 }
@@ -57,12 +74,13 @@ const lastReports = new Map<string, string>()
  */
 export function sideEffectsDebugPlugin(): TsdownPlugin {
   let injectors: CssInjectionsApi[] = []
+  let hoisters: CssHoistsApi[] = []
   return {
     name: 'sanity:side-effects-debug',
     async options(inputOptions) {
-      injectors = (await flattenPlugins(inputOptions.plugins)).flatMap((plugin) =>
-        isCssInjectionsApi(plugin.api) ? [plugin.api] : [],
-      )
+      const plugins = await flattenPlugins(inputOptions.plugins)
+      injectors = plugins.flatMap((plugin) => (isCssInjectionsApi(plugin.api) ? [plugin.api] : []))
+      hoisters = plugins.flatMap((plugin) => (isCssHoistsApi(plugin.api) ? [plugin.api] : []))
     },
     generateBundle: {
       order: 'post',
@@ -135,6 +153,7 @@ export function sideEffectsDebugPlugin(): TsdownPlugin {
             isEntry: chunk.isEntry,
             cssImports,
             injections,
+            hoists: hoisters.flatMap(({cssHoists}) => cssHoists.get(file) ?? []),
             chain: ownModule === undefined ? [] : chain(ownModule),
           })
         }
@@ -202,6 +221,13 @@ function formatSideEffectsReport(options: {
               )
               lines.push(`      ${formatChain(chain)}`)
             }
+            continue
+          }
+          const hoist = chunk?.hoists.find((entry) => entry.specifier === specifier)
+          if (hoist) {
+            lines.push(
+              `    reason: imports "${specifier}", hoisted by ${hoist.plugin} from ${hoist.fromChunk}, which no longer carries it`,
+            )
             continue
           }
           if (!chunk) {
@@ -289,6 +315,10 @@ function shortestImporterChain(
 
 function isCssInjectionsApi(api: unknown): api is CssInjectionsApi {
   return typeof api === 'object' && api !== null && 'cssInjections' in api
+}
+
+function isCssHoistsApi(api: unknown): api is CssHoistsApi {
+  return typeof api === 'object' && api !== null && 'cssHoists' in api
 }
 
 async function flattenPlugins(plugins: unknown): Promise<{api?: unknown}[]> {
