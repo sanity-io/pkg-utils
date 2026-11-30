@@ -4,7 +4,8 @@
   "private": true,
   "license": "MIT",
   "sideEffects": [
-    "./side-effect*"
+    "./side-effect*",
+    "./styles.css"
   ],
   "type": "module",
   "exports": {
@@ -16,6 +17,7 @@
       "require": "./side-effect.cjs",
       "default": "./side-effect.js"
     },
+    "./styles.css": "./styles.css",
     "./package.json": "./package.json"
   },
   "types": "./index.d.ts",
@@ -25,6 +27,7 @@
     "index.d.ts",
     "side-effect.js",
     "side-effect.cjs",
-    "side-effect.d.ts"
+    "side-effect.d.ts",
+    "styles.css"
   ]
 }

@@ -39,6 +39,15 @@ pkg-utils watch
 
 Run `pkg-utils -h` for more information on CLI usage.
 
+Set `DEBUG=sanity:side-effects` to log why each file is listed in the generated
+`package.json#sideEffects`, and why each chunk got an injected CSS import, traced back to the
+source modules — see
+[`@sanity/tsdown-config`](https://github.com/sanity-io/pkg-utils/tree/main/packages/@sanity/tsdown-config#debugging-sideeffects):
+
+```sh
+DEBUG=sanity:side-effects pkg-utils build
+```
+
 ## How it works
 
 Since v12, `@sanity/pkg-utils` composes [`tsdown`](https://tsdown.dev) and

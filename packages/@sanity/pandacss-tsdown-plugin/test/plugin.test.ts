@@ -619,6 +619,29 @@ describe('pandacssPlugin', () => {
     expect(findEntryChunk(plain).code).not.toContain('bundle.css')
   })
 
+  test('`api.cssInjections` records why each chunk got the CSS import', async () => {
+    const plugin = pandacssPlugin({cwd: fixtureDir, inject: true})
+    const bundle = await rolldown({cwd: fixtureDir, input: fixtureEntry, plugins: [plugin]})
+    try {
+      const dir = path.join(fixtureDir, 'dist')
+      const {output} = await bundle.generate({format: 'esm', dir})
+      const {fileName} = findEntryChunk(output)
+      expect([...plugin.api.cssInjections]).toEqual([
+        [
+          path.join(dir, fileName),
+          {
+            plugin: 'pandacss',
+            specifier: './bundle.css',
+            chunks: [fileName],
+            moduleId: expect.stringContaining(path.join(fixtureDir, 'src')),
+          },
+        ],
+      ])
+    } finally {
+      await bundle.close()
+    }
+  })
+
   test('inserts the CSS load after the directive prologue, so CJS output stays strict', async () => {
     // A `require()` before `"use strict"` would end the directive prologue and turn strict
     // mode off for the whole chunk — silently, since the string stays valid code

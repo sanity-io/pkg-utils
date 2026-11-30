@@ -26,20 +26,24 @@ const RE_JS_OUTPUT = /\.[cm]?js$/
  * while full minify (`import "pkg/style.css";export…`) still matches. Query strings are
  * accepted so a future injector cannot slip past the scan.
  */
-const RE_CSS_IMPORT = /(?:^|[;\n])\s*import\s*["'][^"']+\.css(?:\?[^"']*)?["']/m
+const RE_CSS_IMPORT = /(?:^|[;\n])\s*import\s*["']([^"']+\.css(?:\?[^"']*)?)["']/gm
 /**
  * Matches a literal `require("…css")` call in emitted CJS. Compress can fold the injected
  * `require(…);` onto the same line as the next statement (`require("…css"), exports.x = …`),
  * so `,` is also a boundary — but it still requires a string literal ending in `.css`, which
  * dynamic `require(${specifier})` helpers in library code do not produce.
  */
-const RE_CSS_REQUIRE = /(?:^|[;,\n])\s*require\s*\(\s*["'][^"']+\.css(?:\?[^"']*)?["']\s*\)/m
+const RE_CSS_REQUIRE = /(?:^|[;,\n])\s*require\s*\(\s*["']([^"']+\.css(?:\?[^"']*)?)["']\s*\)/gm
 
 /**
  * The `package.json#sideEffects` value derived from a build: `false` when nothing is
  * side-effectful, otherwise the sorted list of package-relative paths that are.
  */
 export type PackageSideEffects = false | string[]
+
+/** Why {@link collectSideEffects} listed a file. */
+export type SideEffectReason =
+  {kind: 'css-asset'} | {kind: 'css-js-chunk'} | {kind: 'css-import'; specifiers: string[]}
 
 /**
  * Collects the side-effectful outputs of a build: CSS assets, vanilla-extract-style `.css.js`
@@ -50,13 +54,16 @@ export type PackageSideEffects = false | string[]
  * Prefers scanning `outDir` on disk so dual-format builds and pkg-utils' CSS-then-canonical
  * waterfall see every file that exists when `build:done` runs. Falls back to the hook's
  * `chunks` when `outDir` is missing or unreadable.
+ *
+ * When `reasons` is passed, it receives why each listed path was listed.
  */
 export function collectSideEffects(options: {
   cwd: string
   outDir: string
   chunks?: readonly RolldownChunk[]
+  reasons?: Map<string, SideEffectReason>
 }): PackageSideEffects {
-  const {cwd} = options
+  const {cwd, reasons} = options
   const outDir = path.resolve(cwd, options.outDir)
   const files = listOutputFiles(outDir)
   const relativeFiles =
@@ -76,11 +83,13 @@ export function collectSideEffects(options: {
 
     if (RE_CSS_ASSET.test(baseName) && !baseName.endsWith('.css.map')) {
       sideEffects.add(normalized)
+      reasons?.set(normalized, {kind: 'css-asset'})
       continue
     }
 
     if (RE_CSS_JS_CHUNK.test(baseName)) {
       sideEffects.add(normalized)
+      reasons?.set(normalized, {kind: 'css-js-chunk'})
       continue
     }
 
@@ -97,7 +106,17 @@ export function collectSideEffects(options: {
       if (!chunk || chunk.type !== 'chunk' || typeof chunk.code !== 'string') continue
       code = chunk.code
     }
-    if (RE_CSS_IMPORT.test(code) || RE_CSS_REQUIRE.test(code)) sideEffects.add(normalized)
+    const specifiers = new Set<string>()
+    for (const [, specifier] of [
+      ...code.matchAll(RE_CSS_IMPORT),
+      ...code.matchAll(RE_CSS_REQUIRE),
+    ]) {
+      if (specifier !== undefined) specifiers.add(specifier)
+    }
+    if (specifiers.size > 0) {
+      sideEffects.add(normalized)
+      reasons?.set(normalized, {kind: 'css-import', specifiers: [...specifiers]})
+    }
   }
 
   if (sideEffects.size === 0) return false

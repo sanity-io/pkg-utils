@@ -106,6 +106,31 @@ describe('collectSideEffects', () => {
 
     expect(collectSideEffects({cwd, outDir: 'dist'})).toBe(false)
   })
+
+  test('reports why each file is listed', async () => {
+    const cwd = await tempDir()
+    const dist = path.join(cwd, 'dist')
+    await mkdir(dist, {recursive: true})
+    await Promise.all([
+      writeFile(path.join(dist, 'button.css.js'), 'injectStyles()', 'utf8'),
+      writeFile(path.join(dist, 'style.css'), '.x{}', 'utf8'),
+      writeFile(
+        path.join(dist, 'index.js'),
+        'import "example/style.css";\nimport "./theme.css";\nimport "example/style.css";\n',
+        'utf8',
+      ),
+      writeFile(path.join(dist, 'index.cjs'), 'require("example/style.css");\n', 'utf8'),
+    ])
+
+    const reasons = new Map()
+    collectSideEffects({cwd, outDir: 'dist', reasons})
+    expect(Object.fromEntries(reasons)).toEqual({
+      './dist/button.css.js': {kind: 'css-js-chunk'},
+      './dist/style.css': {kind: 'css-asset'},
+      './dist/index.js': {kind: 'css-import', specifiers: ['example/style.css', './theme.css']},
+      './dist/index.cjs': {kind: 'css-import', specifiers: ['example/style.css']},
+    })
+  })
 })
 
 describe('writePackageSideEffects', () => {
