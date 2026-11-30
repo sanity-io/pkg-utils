@@ -1,5 +1,23 @@
 # @sanity/pkg-utils
 
+## 14.2.0
+
+### Minor Changes
+
+- [#3833](https://github.com/sanity-io/pkg-utils/pull/3833) [`4aa99e6`](https://github.com/sanity-io/pkg-utils/commit/4aa99e6612cc2713db15d9da049951d765717fa7) Thanks [@stipsan](https://github.com/stipsan)! - feat: `DEBUG=sanity:side-effects` explains the generated `sideEffects`
+
+  Set `DEBUG=sanity:side-effects` when running `tsdown` or `pkg build` to log why each file is
+  listed in `package.json#sideEffects` (a CSS asset, a `.css.js` chunk, or a CSS import in its
+  emitted code), and why each chunk got an injected `style.css` / `bundle.css` import. Each reason
+  is traced to the module chain from an entry down to the CSS import, and shared content-hashed
+  chunks are flagged. `@sanity/pandacss-tsdown-plugin` exposes the reasons for its injected imports
+  on `api.cssInjections`.
+
+### Patch Changes
+
+- Updated dependencies [[`4aa99e6`](https://github.com/sanity-io/pkg-utils/commit/4aa99e6612cc2713db15d9da049951d765717fa7), [`9182046`](https://github.com/sanity-io/pkg-utils/commit/9182046116c4756b7b6ca93ecbd19196eed4ddb1)]:
+  - @sanity/tsdown-config@0.34.0
+
 ## 14.1.1
 
 ### Patch Changes
