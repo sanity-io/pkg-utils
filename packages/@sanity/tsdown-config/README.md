@@ -340,6 +340,31 @@ export default defineConfig({
 
 Skipped in watch mode (rewriting `package.json` would re-trigger the watcher).
 
+### Debugging `sideEffects`
+
+Set `DEBUG=sanity:side-effects` (it also matches `DEBUG=sanity:*` and `DEBUG=*`) to log why each
+file is listed, and why each chunk got an injected `style.css` / `bundle.css` import, with the
+module chain from an entry down to the CSS import. Shared chunks are flagged, since a
+content-hashed chunk in `sideEffects` usually means a non-entry module imports CSS:
+
+```sh
+DEBUG=sanity:side-effects tsdown
+```
+
+```txt
+sanity:side-effects sideEffects of my-package: 3 files
+  ./dist/a.js
+    reason: imports "my-package/style.css", injected by sanity-css-node-compat: the entry chunk reaches a module with styles
+      src/a.ts -> src/button.ts -> src/button.css
+  ./dist/perspective-eh9ljwMR.js  [HASHED CHUNK: shared chunk, not an entry]
+    reason: imports "some-ui/styles.css", kept from the source
+      src/a.ts -> src/perspective.ts -> src/table.ts -> some-ui/styles.css
+  ./dist/style.css
+    reason: a CSS asset
+```
+
+Nothing is logged, and the build is unchanged, when the namespace is not enabled.
+
 ## dts
 
 tsdown's [`dts` option](https://tsdown.dev/options/dts) is passed through as-is. By default tsdown
