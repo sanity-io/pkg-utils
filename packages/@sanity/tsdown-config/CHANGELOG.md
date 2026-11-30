@@ -1,5 +1,18 @@
 # @sanity/tsdown-config
 
+## 0.34.1
+
+### Patch Changes
+
+- [#3834](https://github.com/sanity-io/pkg-utils/pull/3834) [`4566c40`](https://github.com/sanity-io/pkg-utils/commit/4566c403483140d7f98a6e5d71d33cf02f5aa2b9) Thanks [@squiggler-app](https://github.com/apps/squiggler-app)! - fix(deps): update dependency @microsoft/api-extractor to ^7.60.2
+
+- [#3839](https://github.com/sanity-io/pkg-utils/pull/3839) [`635e9d5`](https://github.com/sanity-io/pkg-utils/commit/635e9d5f0cd283c462074ee3d07cd276b873de7f) Thanks [@squiggler-app](https://github.com/apps/squiggler-app)! - fix(deps): update dependency @rolldown/plugin-babel to ^0.3.2
+
+- [#3840](https://github.com/sanity-io/pkg-utils/pull/3840) [`c1ed8c4`](https://github.com/sanity-io/pkg-utils/commit/c1ed8c44ea9a5788222e69ec1d8b1079843d0bf1) Thanks [@stipsan](https://github.com/stipsan)! - `DEBUG=sanity:side-effects` names shared chunks by their final hashed file names instead of
+  rolldown's hash placeholders, traces each chain from the chunk's own entry through imports that
+  survive in the output, and no longer labels a CSS import added by an injector that does not
+  report why as "kept from the source".
+
 ## 0.34.0
 
 ### Minor Changes

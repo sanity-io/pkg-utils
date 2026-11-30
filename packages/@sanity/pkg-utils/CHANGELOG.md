@@ -1,5 +1,13 @@
 # @sanity/pkg-utils
 
+## 14.2.1
+
+### Patch Changes
+
+- [#3839](https://github.com/sanity-io/pkg-utils/pull/3839) [`635e9d5`](https://github.com/sanity-io/pkg-utils/commit/635e9d5f0cd283c462074ee3d07cd276b873de7f) Thanks [@squiggler-app](https://github.com/apps/squiggler-app)! - fix(deps): update dependency @rolldown/plugin-babel to ^0.3.2
+- Updated dependencies [[`4566c40`](https://github.com/sanity-io/pkg-utils/commit/4566c403483140d7f98a6e5d71d33cf02f5aa2b9), [`635e9d5`](https://github.com/sanity-io/pkg-utils/commit/635e9d5f0cd283c462074ee3d07cd276b873de7f), [`c1ed8c4`](https://github.com/sanity-io/pkg-utils/commit/c1ed8c44ea9a5788222e69ec1d8b1079843d0bf1)]:
+  - @sanity/tsdown-config@0.34.1
+
 ## 14.2.0
 
 ### Minor Changes
