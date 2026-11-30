@@ -1,5 +1,25 @@
 # @sanity/pkg-utils
 
+## 14.2.2
+
+### Patch Changes
+
+- [#3845](https://github.com/sanity-io/pkg-utils/pull/3845) [`e12715a`](https://github.com/sanity-io/pkg-utils/commit/e12715aa9f5ef9c3a06a8e5faac201daa5d550e7) Thanks [@squiggler-app](https://github.com/apps/squiggler-app)! - fix(deps): update dependency @babel/core to ^7.29.16
+
+- [#3849](https://github.com/sanity-io/pkg-utils/pull/3849) [`d910e82`](https://github.com/sanity-io/pkg-utils/commit/d910e824614dcafb8a713785ac1387ff5c82a575) Thanks [@stipsan](https://github.com/stipsan)! - fix: the generated `sideEffects` no longer changes the next build
+
+  Rolldown reads the nearest `package.json#sideEffects` for every module it bundles — the package's
+  own sources included, not just dependencies. The field the build writes describes the emitted
+  files (`./dist/style.css`, `./dist/index.js`, or `false`), so applied to the sources it marked
+  every one of them side-effect free, and the build after the one that wrote the field dropped the
+  side-effect-only modules (`import './register'`) the first build kept, changing the output down
+  to the hashed chunk names. The sources are now bundled as if the field were absent, so building
+  twice gives the same output whether or not the field is already committed. Dependencies keep
+  their own `sideEffects` metadata, and an explicit `treeshake.moduleSideEffects` still decides.
+
+- Updated dependencies [[`e12715a`](https://github.com/sanity-io/pkg-utils/commit/e12715aa9f5ef9c3a06a8e5faac201daa5d550e7), [`d910e82`](https://github.com/sanity-io/pkg-utils/commit/d910e824614dcafb8a713785ac1387ff5c82a575)]:
+  - @sanity/tsdown-config@0.34.2
+
 ## 14.2.1
 
 ### Patch Changes
