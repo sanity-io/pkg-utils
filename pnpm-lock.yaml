@@ -1105,8 +1105,8 @@ snapshots:
 			"name": "@sanity/tsdown-config",
 			"dependencies": {
 				"@microsoft/api-extractor": {
-					"specifier": "^7.60.1",
-					"version": "7.60.1",
+					"specifier": "^7.60.2",
+					"version": "7.60.2",
 				},
 				"@microsoft/tsdoc-config": {
 					"specifier": "^0.18.3",
@@ -7344,8 +7344,8 @@ snapshots:
 			},
 		},
 
-		"@microsoft/api-extractor-model@7.33.16": {
-			"integrity": "sha512-MO61eHRI3DDieE9pxNo5xc096NGUQAIKzEPW6IhNNGU9K4EIhRSYiXfroDZX4joNkrWBMzAMp3WhbPGbHG5zHQ==",
+		"@microsoft/api-extractor-model@7.33.17": {
+			"integrity": "sha512-wgwh//FGNsKXgJ6SS3587gfJrAOjfqD5nfWCZLtsB7CTTn8E+dynemhPgVoGwqgpGVPRQaXGWeuwBo8WTtcVJw==",
 			"engines": {"node": ">=20.9.0"},
 			"peerDependencies": {
 				"@types/node": {
@@ -7356,12 +7356,12 @@ snapshots:
 			"dependencies": {
 				"@microsoft/tsdoc": "0.17.1",
 				"@microsoft/tsdoc-config": "0.18.3",
-				"@rushstack/node-core-library": "5.25.2",
+				"@rushstack/node-core-library": "5.25.3",
 			},
 		},
 
-		"@microsoft/api-extractor@7.60.1": {
-			"integrity": "sha512-1FJ/Z30xLL3pWn6oYSJCjGsnlEWkWivwmVeCB7YrRPe+47J7H54NVR+m/1PIL1RYsh/mZsxm/FwirreD72G76g==",
+		"@microsoft/api-extractor@7.60.2": {
+			"integrity": "sha512-owna1VUKWRkaLOuc31tI5f0/KGIGUCRT4Rm1ajboKwDTutyFS+mrl/TCeeQpp6rvw/5gXJBQDHg1Nk5ldC4jsw==",
 			"engines": {"node": ">=20.9.0"},
 			"hasBin": true,
 			"peerDependencies": {
@@ -7371,13 +7371,13 @@ snapshots:
 				},
 			},
 			"dependencies": {
-				"@microsoft/api-extractor-model": "7.33.16",
+				"@microsoft/api-extractor-model": "7.33.17",
 				"@microsoft/tsdoc": "0.17.1",
 				"@microsoft/tsdoc-config": "0.18.3",
-				"@rushstack/node-core-library": "5.25.2",
+				"@rushstack/node-core-library": "5.25.3",
 				"@rushstack/rig-package": "0.7.4",
-				"@rushstack/terminal": "0.24.8",
-				"@rushstack/ts-command-line": "5.3.18",
+				"@rushstack/terminal": "0.24.9",
+				"@rushstack/ts-command-line": "5.3.19",
 				"diff": "8.0.4",
 				"minimatch": "10.2.3",
 				"resolve": "1.22.14",
@@ -14031,8 +14031,8 @@ snapshots:
 			"integrity": "sha512-E2B0JhYFmVAwdDiG14+DW0Di4Ze4Jg10Pc4/lILUrd5DRCaklduz2OvJ5HYQ6G+hd+WTzqQb3QnDNfK4yvAFYw==",
 		},
 
-		"@rushstack/node-core-library@5.25.2": {
-			"integrity": "sha512-76QGqWRVMtd/KZqhfSOMBgDvxIUsYPhUBhLSorGdn/wwkuESoJ2/cUI3KmfMKrZrE72o8Lau4P8kCBH/omI17Q==",
+		"@rushstack/node-core-library@5.25.3": {
+			"integrity": "sha512-23r8C1bX9+YL+EfNZrvlKUYhJpHI6h6tvOTik6It3M44z0q4AomhRLjRLZ9hBxcmidbN5G94O61wC4ZihSWeUw==",
 			"engines": {"node": ">=20.9.0"},
 			"peerDependencies": {
 				"@types/node": {
@@ -14073,8 +14073,8 @@ snapshots:
 			},
 		},
 
-		"@rushstack/terminal@0.24.8": {
-			"integrity": "sha512-VJAq8ZVgnEtXOC+FnBL3YdP5YNBibT9JvRvEuXsqi0ENZ+Ha0uR9CaK2c+4y8hdk/n6Y2SJ6+AZYDfSQmqupWg==",
+		"@rushstack/terminal@0.24.9": {
+			"integrity": "sha512-CqzfVWhyDoP42gNy70i+YN6uZPyFeRXjE88C2hbpyFZrZrHfpbjF6y4La3e/VoW3hdEIPEn5LAv+3UB1SztcVw==",
 			"engines": {"node": ">=20.9.0"},
 			"peerDependencies": {
 				"@types/node": {
@@ -14084,14 +14084,14 @@ snapshots:
 				},
 			},
 			"dependencies": {
-				"@rushstack/node-core-library": "5.25.2",
+				"@rushstack/node-core-library": "5.25.3",
 				"@rushstack/problem-matcher": "0.2.1",
 				"supports-color": "8.1.1",
 			},
 		},
 
-		"@rushstack/ts-command-line@5.3.18": {
-			"integrity": "sha512-acP68tGx/DJEIQgTqj/xStBRaghN7axV+uAjNasDjVXgHgHaLQ1f16/bbXtw6mNLjURhTORD4fdfbOZM7kyWcw==",
+		"@rushstack/ts-command-line@5.3.19": {
+			"integrity": "sha512-qPniAxmwWkdxC814p3hDA8yn10z0Oi2IDKC66VzYP/4a+YWu4cSs/+1MUdzb+fgvpoK9LLdugqSahxSQpwVY2w==",
 			"engines": {"node": ">=20.9.0"},
 			"peerDependencies": {
 				"@types/node": {
@@ -14100,7 +14100,7 @@ snapshots:
 				},
 			},
 			"dependencies": {
-				"@rushstack/terminal": "0.24.8",
+				"@rushstack/terminal": "0.24.9",
 				"@types/argparse": "1.0.38",
 				"argparse": "1.0.10",
 				"string-argv": "0.3.2",
