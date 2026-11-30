@@ -1,5 +1,17 @@
 # @sanity/tsdown-config
 
+## 0.35.2
+
+### Patch Changes
+
+- [#3857](https://github.com/sanity-io/pkg-utils/pull/3857) [`c68e78a`](https://github.com/sanity-io/pkg-utils/commit/c68e78aeb0f537c6a2d24fd5b31b1c370533672e) Thanks [@stipsan](https://github.com/stipsan)! - fix: a CSS import with a hash, such as `./theme.css#dark`, now counts like one with a query. `sideEffects` lists the file that imports it, and `experimental.hoistCssImportsToEntry` hoists it.
+
+- [#3857](https://github.com/sanity-io/pkg-utils/pull/3857) [`c68e78a`](https://github.com/sanity-io/pkg-utils/commit/c68e78aeb0f537c6a2d24fd5b31b1c370533672e) Thanks [@stipsan](https://github.com/stipsan)! - fix: with `experimental.hoistCssImportsToEntry`, CSS hoisted into an entry without imports of its own goes after its hashbang and directive prologue, such as `"use client"`, so the directive keeps applying and a hashbang stays on the first line.
+
+- [#3857](https://github.com/sanity-io/pkg-utils/pull/3857) [`c68e78a`](https://github.com/sanity-io/pkg-utils/commit/c68e78aeb0f537c6a2d24fd5b31b1c370533672e) Thanks [@stipsan](https://github.com/stipsan)! - fix: with `experimental.hoistCssImportsToEntry`, a hoisted relative CSS import keeps its query or hash as written, such as `./theme.css?inline`, instead of having it normalized as part of the path.
+
+- [#3857](https://github.com/sanity-io/pkg-utils/pull/3857) [`c68e78a`](https://github.com/sanity-io/pkg-utils/commit/c68e78aeb0f537c6a2d24fd5b31b1c370533672e) Thanks [@stipsan](https://github.com/stipsan)! - fix: with `experimental.hoistCssImportsToEntry`, the entries that can load a lazy chunk import its CSS up front, as Vite does with `cssCodeSplit: false`, so no stylesheet is left to load later. An entry also gets the CSS of another entry that it only loads through `import()`, and a lazy chunk that imports an entry before its own CSS no longer keeps that CSS. Lazy CSS at the end of an entry would run ahead of the stylesheets that an importing entry runs after it. Where that happens, the CSS stays in the lazy chunk, and the importing entry loads it up front after its own instead. `DEBUG=sanity:side-effects` says which hoists come from lazy chunks, and why a hashed chunk keeps a CSS import.
+
 ## 0.35.1
 
 ### Patch Changes
