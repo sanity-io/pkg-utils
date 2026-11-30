@@ -1,5 +1,14 @@
 # @sanity/pandacss-tsdown-plugin
 
+## 0.4.1
+
+### Patch Changes
+
+- [#3840](https://github.com/sanity-io/pkg-utils/pull/3840) [`c1ed8c4`](https://github.com/sanity-io/pkg-utils/commit/c1ed8c44ea9a5788222e69ec1d8b1079843d0bf1) Thanks [@stipsan](https://github.com/stipsan)! - `DEBUG=sanity:side-effects` names shared chunks by their final hashed file names instead of
+  rolldown's hash placeholders, traces each chain from the chunk's own entry through imports that
+  survive in the output, and no longer labels a CSS import added by an injector that does not
+  report why as "kept from the source".
+
 ## 0.4.0
 
 ### Minor Changes
