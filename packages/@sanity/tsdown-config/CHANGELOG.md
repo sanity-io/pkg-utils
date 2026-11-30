@@ -1,5 +1,11 @@
 # @sanity/tsdown-config
 
+## 0.35.1
+
+### Patch Changes
+
+- [#3855](https://github.com/sanity-io/pkg-utils/pull/3855) [`f49c993`](https://github.com/sanity-io/pkg-utils/commit/f49c993d7ea4e86d854304c4bbe0297785e3036f) Thanks [@stipsan](https://github.com/stipsan)! - fix: `experimental.hoistCssImportsToEntry` leaves a CSS import in its chunk when the static import that reaches it comes before one of the entry's own CSS imports, instead of moving it after them, so stylesheets keep the order they run in. `PackageExperimentalOptions` is tagged `@alpha` only.
+
 ## 0.35.0
 
 ### Minor Changes
