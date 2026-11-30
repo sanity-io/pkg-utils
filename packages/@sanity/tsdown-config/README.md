@@ -411,13 +411,15 @@ export default defineConfig({
 - Only imports that survive in the output count. A type-only import is erased, so an entry that
   only imports types from a module gains none of its CSS.
 - Bare specifiers and relative ones are both moved; a relative specifier is rewritten for the
-  entry it moves into. Each entry gets the imports once each, never in front of a CSS import it
-  already has, such as the `bundle.css` import that [`panda`](#panda) injects.
-- Imports reached through static imports go where they would have run. Those reached only through
-  a dynamic `import()` go after the entry's last import: a lazy chunk's styles load with the
-  entry instead of with the lazy chunk.
-- The traversal stops at other entries, which carry their own CSS. A stylesheet that runs after
-  another entry's styles stays where it is, so the cascade doesn't change.
+  entry it moves into. Each entry gets the imports once each.
+- Imports reached through a static import go right in front of it, where they would have run.
+  Those reached only through a dynamic `import()` go after the entry's last import: a lazy
+  chunk's styles load with the entry instead of with the lazy chunk.
+- The traversal stops at other entries, which carry their own CSS.
+- Where moving an import would change the order stylesheets run in, it stays where it is: when
+  the static import that reaches it comes before one of the entry's own CSS imports, such as the
+  `bundle.css` import that [`panda`](#panda) injects, and when it runs after another entry's
+  styles.
 - Imports of external packages are not inspected: a hoisted stylesheet can run before a
   stylesheet that an external package imports itself.
 - Only ESM output is rewritten, and a build with inline sourcemaps is left as it is.

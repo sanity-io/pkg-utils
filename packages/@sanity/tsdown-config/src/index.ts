@@ -189,7 +189,6 @@ export type PackageCssOptions = Exclude<UserConfig['css'], false | undefined> & 
 /**
  * Options for the `experimental` option. Everything in here is `@alpha`: it is not covered by
  * semver, and can change behavior or be removed entirely in a minor version.
- * @public
  * @alpha
  */
 export interface PackageExperimentalOptions {
@@ -216,14 +215,16 @@ export interface PackageExperimentalOptions {
    * - Only imports that survive in the emitted output. A type-only import that is erased, or an
    *   import Rolldown dropped, reaches nothing, so it gains no CSS it does not load.
    * - Both bare specifiers (`@portabletext/plugin-table/ui/styles.css`) and relative ones. A
-   *   relative specifier is rewritten for the entry it moves into. Each entry gets the imports
-   *   once each, after the CSS imports it already has (such as the `bundle.css` import `panda`
-   *   injects). A stylesheet that `css` emits as a file has no import left to move: that
-   *   pipeline already injects its import into every entry.
-   * - Static and dynamic imports. Imports reached through static imports go where they would
-   *   have run; those reached only through `import()` go after the entry's last import, so a
-   *   lazy chunk's styles load with the entry. The traversal stops at other entries, which
-   *   carry their own CSS, and a stylesheet that runs after another entry's styles stays put.
+   *   relative specifier is rewritten for the entry it moves into, once each. A stylesheet that
+   *   `css` emits as a file has no import left to move: that pipeline already injects its import
+   *   into every entry.
+   * - Static and dynamic imports. Imports reached through a static import go right in front of
+   *   it, where they would have run; those reached only through `import()` go after the entry's
+   *   last import, so a lazy chunk's styles load with the entry. The traversal stops at other
+   *   entries, which carry their own CSS.
+   * - Where moving an import would change the order stylesheets run in, it stays put: when the
+   *   static import that reaches it comes before one of the entry's own CSS imports (such as the
+   *   `bundle.css` import `panda` injects), and when it runs after another entry's styles.
    * - Imports of external packages are not inspected, so a hoisted stylesheet can run before
    *   one that an external package imports itself.
    * - Only ESM output is rewritten, and a build with inline sourcemaps is left as it is.
