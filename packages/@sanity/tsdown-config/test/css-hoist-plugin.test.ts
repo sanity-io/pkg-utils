@@ -316,6 +316,22 @@ describe('cssHoistPlugin', () => {
     expect(code['nested/shared.js']).toBe('')
   })
 
+  test('hoists a stylesheet whose specifier has a hash, and keeps the hash', () => {
+    const {code} = run({
+      'a.js': {
+        isEntry: true,
+        imports: ['nested/shared.js'],
+        code: 'import "./nested/shared.js";\n',
+      },
+      'nested/shared.js': {code: 'import "./theme.css#dark";\nimport "./theme.css";\n'},
+    })
+
+    expect(code['a.js']).toBe(
+      'import "./nested/theme.css#dark";\nimport "./nested/theme.css";\nimport "./nested/shared.js";\n',
+    )
+    expect(code['nested/shared.js']).toBe('')
+  })
+
   test('leaves a stylesheet in place that runs after the styles of an entry it imports', () => {
     const {code} = run({
       'a.js': {isEntry: true, imports: ['shared.js'], code: 'import "./shared.js";\n'},

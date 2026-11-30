@@ -94,6 +94,23 @@ describe('collectSideEffects', () => {
     ])
   })
 
+  test('detects CSS imports and requires with a query or hash', async () => {
+    const cwd = await tempDir()
+    const dist = path.join(cwd, 'dist')
+    await mkdir(dist, {recursive: true})
+    await Promise.all([
+      writeFile(path.join(dist, 'hash.js'), 'import "./theme.css#dark";\n', 'utf8'),
+      writeFile(path.join(dist, 'query.js'), 'import "./theme.css?v=1";\n', 'utf8'),
+      writeFile(path.join(dist, 'hash.cjs'), 'require("./theme.css#dark");\n', 'utf8'),
+    ])
+
+    expect(collectSideEffects({cwd, outDir: 'dist'})).toEqual([
+      './dist/hash.cjs',
+      './dist/hash.js',
+      './dist/query.js',
+    ])
+  })
+
   test('ignores CSS import mention inside JSDoc', async () => {
     const cwd = await tempDir()
     const dist = path.join(cwd, 'dist')

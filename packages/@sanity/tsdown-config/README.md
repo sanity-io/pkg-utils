@@ -427,8 +427,8 @@ export default defineConfig({
   `import()` still gets a copy, up front. But an entry's lazy CSS would also run wherever another
   entry imports it: when that entry runs more stylesheets after it, the lazy CSS stays in its
   chunk, and the importing entry loads it up front after its own stylesheets instead.
-- A relative specifier's query (`./theme.css?inline`) is kept as written, and hoisted imports go
-  after a hashbang and directives such as `"use client"`.
+- A relative specifier's query or hash (`./theme.css?inline`, `./theme.css#dark`) is kept as
+  written, and hoisted imports go after a hashbang and directives such as `"use client"`.
 - Imports of external packages are not inspected: a hoisted stylesheet can run before a
   stylesheet that an external package imports itself.
 - Only ESM output is rewritten, and a build with inline sourcemaps is left as it is.

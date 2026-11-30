@@ -74,8 +74,8 @@ interface ChunkProvenance {
   chain: ModuleChain
 }
 
-/** Matches CSS module ids, with or without a query. */
-const RE_CSS_ID = /\.css(?:\?|$)/
+/** Matches CSS module ids, with or without a query or hash. */
+const RE_CSS_ID = /\.css(?:[?#]|$)/
 const RE_DTS = /\.d\.[cm]?ts$/
 
 /**

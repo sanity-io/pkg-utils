@@ -7,8 +7,8 @@ import type {CssHoist, CssKept} from './sideEffectsDebug.ts'
 const RE_DTS = /\.d\.[cm]?ts$/
 /** Matches the JS files that can carry a CSS import. */
 const RE_JS_CHUNK = /\.m?js$/
-/** Matches a specifier that names a stylesheet, with or without a query. */
-const RE_CSS_SPECIFIER = /\.css(?:\?.*)?$/
+/** Matches a specifier that names a stylesheet, with or without a query or hash. */
+const RE_CSS_SPECIFIER = /\.css(?:[?#].*)?$/
 /** Matches an inline `//# sourceMappingURL=data:` comment, whose map this plugin cannot rewrite. */
 const RE_INLINE_SOURCEMAP = /sourceMappingURL=data:/
 const RE_BLANK = /^[ \t]*$/
