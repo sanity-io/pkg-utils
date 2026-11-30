@@ -1795,7 +1795,7 @@ function codeHasBoundedName(code: string, name: string): boolean {
   while (from <= code.length - name.length) {
     const at = code.indexOf(name, from)
     if (at < 0) return false
-    const before = at > 0 ? code[at - 1] : ''
+    const before = code[at - 1] ?? ''
     const after = code[at + name.length] ?? ''
     if (!RE_NAME_CONTINUATION.test(before) && !RE_NAME_CONTINUATION.test(after)) return true
     from = at + 1
