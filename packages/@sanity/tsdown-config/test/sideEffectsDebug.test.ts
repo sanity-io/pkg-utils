@@ -4,12 +4,18 @@ import {x} from 'tinyexec'
 import {describe, expect, test} from 'vitest'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const fixtureDir = path.resolve(__dirname, 'fixtures/shared-chunk-css-library')
+const fixturesDir = path.resolve(__dirname, 'fixtures')
 
-async function buildFixture(env: Record<string, string>): Promise<string> {
+async function buildFixture(
+  env: Record<string, string>,
+  fixture = 'shared-chunk-css-library',
+): Promise<string> {
   const {stdout, stderr} = await x('pnpm', ['exec', 'tsdown', '--logLevel', 'warn'], {
     throwOnError: true,
-    nodeOptions: {cwd: fixtureDir, env: {...process.env, DEBUG_HIDE_DATE: 'true', ...env}},
+    nodeOptions: {
+      cwd: path.join(fixturesDir, fixture),
+      env: {...process.env, DEBUG_HIDE_DATE: 'true', ...env},
+    },
   })
   return `${stdout}${stderr}`
 }
@@ -35,6 +41,16 @@ describe('DEBUG=sanity:side-effects', () => {
       ].join('\n'),
     )
     expect(output).toContain('  ./dist/style.css\n    reason: a CSS asset')
+  })
+
+  test('traces a chain through the entries that still import the module', async () => {
+    const output = await buildFixture({DEBUG: 'sanity:side-effects'}, 'dropped-import-css-library')
+
+    expect(output).toContain('sideEffects of @fixtures/dropped-import-css-library: 1 file')
+    expect(output).toMatch(
+      /\.\/dist\/x-[\w-]+\.js {2}\[HASHED CHUNK: shared chunk, not an entry\]\n {4}reason: imports "dummy-side-effects\/styles\.css", kept from the source\n {6}src\/[bc]\.ts -> src\/x\.ts -> dummy-side-effects\/styles\.css\n/,
+    )
+    expect(output).not.toContain('src/a.ts')
   })
 
   test('prints nothing when the namespace is not enabled', async () => {

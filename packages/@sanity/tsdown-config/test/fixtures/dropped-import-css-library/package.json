@@ -1,0 +1,36 @@
+{
+  "name": "@fixtures/dropped-import-css-library",
+  "version": "0.0.0-development",
+  "private": true,
+  "license": "MIT",
+  "sideEffects": [
+    "./dist/x-1NHpWVZE.js"
+  ],
+  "type": "module",
+  "exports": {
+    "./a": "./src/a.ts",
+    "./b": "./src/b.ts",
+    "./c": "./src/c.ts",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsdown"
+  },
+  "dependencies": {
+    "dummy-side-effects": "workspace:*"
+  },
+  "devDependencies": {
+    "@tsdown/css": "catalog:"
+  },
+  "publishConfig": {
+    "exports": {
+      "./a": "./dist/a.js",
+      "./b": "./dist/b.js",
+      "./c": "./dist/c.js",
+      "./package.json": "./package.json"
+    }
+  }
+}
