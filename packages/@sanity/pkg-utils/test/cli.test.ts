@@ -662,7 +662,7 @@ describe.skipIf(process.platform === 'win32')('cli', () => {
     await project.run('build')
 
     const [distChunksColorInput, distIndexJs, distIndexDts] = await Promise.all([
-      project.readFile(await findDistFile(project, /^ColorInput-[\w-]+\.js$/)),
+      findDistFile(project, /^ColorInput-[\w-]+\.js$/).then((file) => project.readFile(file)),
       project.readFile('dist/index.js'),
       project.readFile('dist/index.d.ts'),
     ])
