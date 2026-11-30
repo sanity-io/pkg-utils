@@ -23,17 +23,17 @@ const RE_JS_OUTPUT = /\.[cm]?js$/
  * Matches a side-effect CSS `import` in emitted ESM. Anchored after a statement boundary
  * (`^`, `;`, or newline) so JSDoc/examples that mention those imports (e.g. `` `import
  * "./style.css"` `` in this package's own CSS plugin chunk) are not treated as side-effectful,
- * while full minify (`import "pkg/style.css";export…`) still matches. Query strings are
- * accepted so a future injector cannot slip past the scan.
+ * while full minify (`import "pkg/style.css";export…`) still matches. Query strings and hashes
+ * are accepted so a future injector cannot slip past the scan.
  */
-const RE_CSS_IMPORT = /(?:^|[;\n])\s*import\s*["']([^"']+\.css(?:\?[^"']*)?)["']/gm
+const RE_CSS_IMPORT = /(?:^|[;\n])\s*import\s*["']([^"']+\.css(?:[?#][^"']*)?)["']/gm
 /**
  * Matches a literal `require("…css")` call in emitted CJS. Compress can fold the injected
  * `require(…);` onto the same line as the next statement (`require("…css"), exports.x = …`),
  * so `,` is also a boundary — but it still requires a string literal ending in `.css`, which
  * dynamic `require(${specifier})` helpers in library code do not produce.
  */
-const RE_CSS_REQUIRE = /(?:^|[;,\n])\s*require\s*\(\s*["']([^"']+\.css(?:\?[^"']*)?)["']\s*\)/gm
+const RE_CSS_REQUIRE = /(?:^|[;,\n])\s*require\s*\(\s*["']([^"']+\.css(?:[?#][^"']*)?)["']\s*\)/gm
 
 /**
  * The `package.json#sideEffects` value derived from a build: `false` when nothing is

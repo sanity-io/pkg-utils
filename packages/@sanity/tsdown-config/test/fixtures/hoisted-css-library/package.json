@@ -7,6 +7,7 @@
     "./dist/a.js",
     "./dist/b.js",
     "./dist/d.js",
+    "./dist/e.js",
     "./dist/style.css"
   ],
   "type": "module",
@@ -15,6 +16,7 @@
     "./b": "./src/b.ts",
     "./c": "./src/c.ts",
     "./d": "./src/d.ts",
+    "./e": "./src/e.ts",
     "./style.css": {
       "types": "./dist/style-css.d.ts",
       "browser": "./dist/style.css",
@@ -42,6 +44,7 @@
       "./b": "./dist/b.js",
       "./c": "./dist/c.js",
       "./d": "./dist/d.js",
+      "./e": "./dist/e.js",
       "./style.css": {
         "types": "./dist/style-css.d.ts",
         "browser": "./dist/style.css",

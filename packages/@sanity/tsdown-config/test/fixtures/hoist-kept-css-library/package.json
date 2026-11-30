@@ -1,0 +1,33 @@
+{
+  "name": "@fixtures/hoist-kept-css-library",
+  "version": "0.0.0-development",
+  "private": true,
+  "license": "MIT",
+  "sideEffects": [
+    "./dist/a.js",
+    "./dist/b.js",
+    "./dist/shared-uoRXSMKy.js"
+  ],
+  "type": "module",
+  "exports": {
+    "./a": "./src/a.ts",
+    "./b": "./src/b.ts",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsdown"
+  },
+  "dependencies": {
+    "dummy-side-effects": "workspace:*"
+  },
+  "publishConfig": {
+    "exports": {
+      "./a": "./dist/a.js",
+      "./b": "./dist/b.js",
+      "./package.json": "./package.json"
+    }
+  }
+}

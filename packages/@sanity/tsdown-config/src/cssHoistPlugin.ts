@@ -1,17 +1,19 @@
 import path from 'node:path'
 import type {parseAst} from 'rolldown/parseAst'
 import type {Rolldown, TsdownPlugin} from 'tsdown'
-import type {CssHoist} from './sideEffectsDebug.ts'
+import type {CssHoist, CssKept} from './sideEffectsDebug.ts'
 
 /** Matches rendered `.d.ts`/`.d.mts`/`.d.cts` chunk file names. */
 const RE_DTS = /\.d\.[cm]?ts$/
 /** Matches the JS files that can carry a CSS import. */
 const RE_JS_CHUNK = /\.m?js$/
-/** Matches a specifier that names a stylesheet, with or without a query. */
-const RE_CSS_SPECIFIER = /\.css(?:\?.*)?$/
+/** Matches a specifier that names a stylesheet, with or without a query or hash. */
+const RE_CSS_SPECIFIER = /\.css(?:[?#].*)?$/
 /** Matches an inline `//# sourceMappingURL=data:` comment, whose map this plugin cannot rewrite. */
 const RE_INLINE_SOURCEMAP = /sourceMappingURL=data:/
 const RE_BLANK = /^[ \t]*$/
+/** Matches the query or hash of a specifier, which is not part of its path. */
+const RE_SPECIFIER_SUFFIX = /[?#].*$/s
 
 /** The ESTree `this.parse()` returns. */
 type Program = ReturnType<typeof parseAst>
@@ -34,6 +36,8 @@ interface CssTarget {
   key: string
   /** The `outDir`-relative path of a relative specifier, `undefined` for a bare specifier. */
   file: string | undefined
+  /** The query or hash of a relative specifier, which the path normalization must not touch. */
+  suffix: string
 }
 
 /** A CSS import to move into a root chunk, with where it came from. */
@@ -44,9 +48,24 @@ interface HoistedImport {
   /** The chunk the import is hoisted from. */
   fromChunk: string
   statement: Extract<ChunkStatement, {kind: 'css'}>
+  /** Whether the entry only loads `fromChunk` through a dynamic `import()`. */
+  lazy: boolean
+}
+
+/** A hoisted import, with the specifier it has in the entry it moved into. */
+interface PlacedImport {
+  imported: HoistedImport
+  specifier: string
 }
 
 type ChunkEdit = Range & {text: string}
+
+/** The CSS imports that stay in their chunk, with the entry that needs them there. */
+type Pinned = Map<ChunkStatement, string>
+
+function pin(pinned: Pinned, statement: ChunkStatement, entryFile: string): void {
+  if (!pinned.has(statement)) pinned.set(statement, entryFile)
+}
 
 /**
  * A tsdown plugin behind `experimental.hoistCssImportsToEntry`: it moves the CSS imports that
@@ -56,26 +75,34 @@ type ChunkEdit = Range & {text: string}
  * It runs on the emitted bundle (`generateBundle`), so it only sees what survives in the
  * output: an import that tree-shaking dropped is no edge, and neither is a type-only import.
  * Each entry receives the CSS imports of the non-entry chunks it can load, deduplicated. Those
- * reached through a static import go right in front of it, where they would have run, and those
- * reached only through a dynamic `import()` go after the entry's last import, so a lazy chunk's
- * styles load with the entry. The traversal stops at other entries, which carry their own CSS.
+ * reached through a static import go right in front of it, where they would have run. Those
+ * reached only through a dynamic `import()` go after the entry's last import, so no stylesheet
+ * is inserted later on, when a lazy chunk loads: everything loads up front, like with Vite's
+ * `cssCodeSplit: false`. The static traversal stops at other entries, which carry their own CSS
+ * and load with the entry. An entry that only loads later, through `import()`, has its CSS
+ * imports copied as well.
  *
  * Where moving a CSS import would change the order stylesheets run in, it stays where it is:
  * when the static import that reaches it comes before one of the entry's own CSS imports (such
  * as an injected `bundle.css`), and when it runs after another entry chunk's styles in the
- * original order (a chunk that imports an entry, then a stylesheet). Imports of external packages are not inspected, so a hoisted
- * stylesheet can run before one that an external package imports itself. A build with inline
- * sourcemaps is left as it is.
+ * original order (a chunk that imports an entry, then a stylesheet). Neither happens behind an
+ * `import()`, which runs after the entry and the entries it loads. But an entry's lazy CSS would
+ * also run wherever another entry imports it: when that one runs a stylesheet after it, the
+ * lazy CSS stays where it is, and the entries that import it load it up front instead, after
+ * their own. Imports of external packages are not inspected, so a hoisted stylesheet can run
+ * before one that an external package imports itself. A build with inline sourcemaps is left as
+ * it is.
  *
  * @internal
  */
 export function cssHoistPlugin(): TsdownPlugin {
   /** Keyed by absolute output path, for `DEBUG=sanity:side-effects`. */
   const cssHoists = new Map<string, CssHoist[]>()
+  const cssKept = new Map<string, CssKept[]>()
 
   return {
     name: 'sanity-css-hoist',
-    api: {cssHoists},
+    api: {cssHoists, cssKept},
 
     generateBundle: {
       order: 'post',
@@ -98,11 +125,14 @@ export function cssHoistPlugin(): TsdownPlugin {
         if (codes.some((code) => RE_INLINE_SOURCEMAP.test(code))) return
 
         const statements = new Map<string, ChunkStatement[]>()
+        const prologues = new Map<string, Range | undefined>()
         for (const chunk of chunks.values()) {
+          const program = this.parse(chunk.code)
           statements.set(
             chunk.fileName,
-            scanStatements(this.parse(chunk.code), chunk, (file) => chunks.has(file)),
+            scanStatements(program, chunk, (file) => chunks.has(file)),
           )
+          prologues.set(chunk.fileName, prologue(program))
         }
         const graph: ChunkGraph = {
           statements,
@@ -112,24 +142,30 @@ export function cssHoistPlugin(): TsdownPlugin {
         }
 
         const reached = new Set<string>()
-        const pinned = new Set<ChunkStatement>()
+        const pinned: Pinned = new Map()
         const edits = new Map<string, ChunkEdit[]>()
         const addEdit = (file: string, edit: ChunkEdit) => {
           edits.set(file, [...(edits.get(file) ?? []), edit])
         }
         const outDir = outputOptions.dir ?? ''
+        const hoisted = new Map<string, PlacedImport[]>()
+        const entries = [...chunks.values()].filter(({isEntry}) => isEntry)
+        const followedBy = followedEntries(
+          graph,
+          entries.map(({fileName}) => fileName),
+        )
 
-        for (const entry of chunks.values()) {
-          if (!entry.isEntry) continue
+        for (const entry of entries) {
           const {code, fileName: entryFile} = entry
-          const steps = planEntry(entryFile, graph, reached, pinned)
+          const steps = planEntry(entryFile, graph, reached, pinned, followedBy)
           const entryDir = path.posix.dirname(entryFile)
-          const hoists: CssHoist[] = []
+          const hoists: PlacedImport[] = []
           // A stylesheet the entry imports itself is not repeated
           const own = steps.flatMap((step) => (step.kind === 'own' ? [step] : []))
           const kept = new Set(own.map(({key}) => key))
           const lastOwn = own.at(-1)?.statement
           const lastImport = statements.get(entryFile)?.at(-1)
+          const top = prologues.get(entryFile)
 
           for (const step of steps) {
             if (step.kind === 'own') continue
@@ -137,7 +173,7 @@ export function cssHoistPlugin(): TsdownPlugin {
             if (step.kind === 'static' && lastOwn && step.statement.start < lastOwn.end) {
               // In front of the import, they would run before the entry's own CSS; after its last
               // own CSS import, after the code that imports them and whatever else runs between
-              for (const {statement} of step.imports) pinned.add(statement)
+              for (const {statement} of step.imports) pin(pinned, statement, entryFile)
               continue
             }
             const imports = step.imports.filter(({target}) => !kept.has(target.key))
@@ -145,36 +181,61 @@ export function cssHoistPlugin(): TsdownPlugin {
             if (imports.length === 0) continue
 
             const specifiers = imports.map(({target, original}) =>
-              target.file === undefined ? original : relativeSpecifier(entryDir, target.file),
+              target.file === undefined
+                ? original
+                : relativeSpecifier(entryDir, target.file) + target.suffix,
             )
             let edit: ChunkEdit
             if (step.kind === 'static') {
               edit = insertBefore(code, step.statement, specifiers)
             } else if (lastImport) {
               edit = insertAfter(code, lastImport, specifiers)
+            } else if (top) {
+              edit = insertAfter(code, top, specifiers)
             } else {
               edit = {start: 0, end: 0, text: `${importStatements(specifiers).join('\n')}\n`}
             }
             addEdit(entryFile, edit)
-            for (const [index, {fromChunk}] of imports.entries()) {
-              hoists.push({plugin: 'sanity-css-hoist', specifier: specifiers[index]!, fromChunk})
+            for (const [index, imported] of imports.entries()) {
+              hoists.push({imported, specifier: specifiers[index]!})
             }
           }
-
-          const file = path.resolve(outDir, entryFile)
-          if (hoists.length > 0) cssHoists.set(file, hoists)
-          else cssHoists.delete(file)
+          hoisted.set(entryFile, hoists)
         }
 
         // Every entry that can load a reached chunk has collected its CSS imports, except the
         // ones pinned in place
+        const keptIn = new Map<string, CssKept[]>()
         for (const file of reached) {
           const {code} = chunks.get(file)!
           for (const statement of statements.get(file) ?? []) {
-            if (statement.kind === 'css' && !pinned.has(statement)) {
+            if (statement.kind !== 'css') continue
+            const entry = pinned.get(statement)
+            if (entry === undefined) {
               addEdit(file, {...(ownLine(code, statement) ?? statement), text: ''})
+            } else {
+              const kept = {plugin: 'sanity-css-hoist', specifier: statement.specifier, entry}
+              keptIn.set(file, [...(keptIn.get(file) ?? []), kept])
             }
           }
+        }
+
+        // Recorded once every entry is planned: a later entry can pin what an earlier one copied
+        for (const file of chunks.keys()) {
+          const hoists = (hoisted.get(file) ?? []).map(
+            ({imported: {fromChunk, statement, lazy}, specifier}): CssHoist => {
+              const hoist: CssHoist = {plugin: 'sanity-css-hoist', specifier, fromChunk, lazy}
+              if (graph.isEntry(fromChunk)) hoist.alsoKept = 'entry'
+              else if (pinned.has(statement)) hoist.alsoKept = 'order'
+              return hoist
+            },
+          )
+          const outFile = path.resolve(outDir, file)
+          if (hoists.length > 0) cssHoists.set(outFile, hoists)
+          else cssHoists.delete(outFile)
+          const kept = keptIn.get(file)
+          if (kept) cssKept.set(outFile, kept)
+          else cssKept.delete(outFile)
         }
 
         for (const [file, chunkEdits] of edits) applyEdits(chunks.get(file)!, chunkEdits, bundle)
@@ -202,14 +263,21 @@ type PlanStep =
 /**
  * Collects, for one entry, the CSS imports of the non-entry chunks it can load. Chunks that are
  * reached are added to `reached`. A CSS import that runs after another entry chunk with styles,
- * within what one import brings in, is added to `pinned` instead: hoisting it in front of that
- * import would run it before the other entry's styles.
+ * within what one static import brings in, is added to `pinned` instead: hoisting it in front of
+ * that import would run it before the other entry's styles. Behind an `import()`, an entry that
+ * has not run yet is collected like the rest instead, so its styles still run first: the
+ * stylesheets of everything the entry loads later on load up front.
+ *
+ * In an entry in `followedBy`, whatever comes after its last import would run ahead of another
+ * entry's stylesheets, so everything behind its `import()`s is pinned for that entry instead.
+ * An entry that runs it collects those imports, after its own.
  */
 function planEntry(
   entryFile: string,
   graph: ChunkGraph,
   reached: Set<string>,
-  pinned: Set<ChunkStatement>,
+  pinned: Pinned,
+  followedBy: ReadonlyMap<string, string>,
 ): PlanStep[] {
   const {statements, isEntry} = graph
   const seen = new Set<string>()
@@ -218,6 +286,8 @@ function planEntry(
   const ranEntries = new Set<string>()
   const lazy: string[] = [...graph.dynamicImports(entryFile)]
   let afterEntryStyles = false
+  /** The entry whose stylesheet order a pin keeps. */
+  let pinFor = entryFile
 
   /**
    * Whether running `entry` here loads a stylesheet that has not run yet. Chunks the entry being
@@ -237,9 +307,10 @@ function planEntry(
     return visit(entry)
   }
 
-  const collect = (file: string): HoistedImport[] => {
+  const collect = (file: string, lazily: boolean): HoistedImport[] => {
     members.add(file)
-    reached.add(file)
+    // An entry keeps its own CSS imports: only copies of them are collected
+    if (!isEntry(file)) reached.add(file)
     lazy.push(...graph.dynamicImports(file))
     const collected: HoistedImport[] = []
     for (const statement of statements.get(file) ?? []) {
@@ -247,17 +318,23 @@ function planEntry(
         const target = resolveTarget(file, statement.specifier)
         if (seen.has(target.key)) continue
         if (afterEntryStyles) {
-          pinned.add(statement)
+          pin(pinned, statement, pinFor)
           continue
         }
         seen.add(target.key)
-        collected.push({target, original: statement.specifier, fromChunk: file, statement})
-      } else if (isEntry(statement.file)) {
+        collected.push({
+          target,
+          original: statement.specifier,
+          fromChunk: file,
+          statement,
+          lazy: lazily,
+        })
+      } else if (isEntry(statement.file) && !lazily) {
         if (ranEntries.has(statement.file)) continue
         ranEntries.add(statement.file)
         if (runsNewStylesheet(statement.file)) afterEntryStyles = true
-      } else if (!members.has(statement.file)) {
-        collected.push(...collect(statement.file))
+      } else if (!members.has(statement.file) && !ranEntries.has(statement.file)) {
+        collected.push(...collect(statement.file, lazily))
       }
     }
     return collected
@@ -277,24 +354,82 @@ function planEntry(
     }
     if (members.has(statement.file)) continue
     afterEntryStyles = false
-    steps.push({kind: 'static', statement, imports: collect(statement.file)})
+    steps.push({kind: 'static', statement, imports: collect(statement.file, false)})
   }
 
+  // Everything that loads later runs after the entry and the entries it imports, so nothing
+  // there runs after another entry's styles that have not run yet. At the end of an entry that
+  // another one runs stylesheets after, it would run ahead of those, so it is pinned for that one
+  const pinnedFor = followedBy.get(entryFile)
+  if (pinnedFor === undefined) {
+    // The lazy CSS of the entries this one runs that are pinned that way loads up front here
+    const seeded = new Set<string>()
+    const seed = (file: string): void => {
+      seeded.add(file)
+      lazy.push(...graph.dynamicImports(file))
+      for (const statement of statements.get(file) ?? []) {
+        if (statement.kind !== 'chunk' || seeded.has(statement.file)) continue
+        if (!isEntry(statement.file) || followedBy.has(statement.file)) seed(statement.file)
+      }
+    }
+    for (const file of ranEntries) if (followedBy.has(file)) seed(file)
+    afterEntryStyles = false
+  } else {
+    afterEntryStyles = true
+    pinFor = pinnedFor
+  }
   const dynamic: HoistedImport[] = []
   for (const file of lazy) {
-    if (members.has(file) || isEntry(file)) continue
-    afterEntryStyles = false
-    dynamic.push(...collect(file))
+    if (members.has(file) || ranEntries.has(file)) continue
+    dynamic.push(...collect(file, true))
   }
   steps.push({kind: 'dynamic', imports: dynamic})
   return steps
 }
 
+/**
+ * The entries that another entry runs a stylesheet after, mapped to the first such entry. CSS at
+ * the end of one would run where it is imported, ahead of that stylesheet. Each entry is run
+ * like ESM evaluates it: a chunk runs once, its imports in order, and a stylesheet the first
+ * time it is imported.
+ */
+function followedEntries(graph: ChunkGraph, entries: string[]): Map<string, string> {
+  const {statements, isEntry} = graph
+  const followedBy = new Map<string, string>()
+  for (const root of entries) {
+    const seen = new Set<string>()
+    const visited = new Set<string>()
+    /** The entries that have run since the last new stylesheet. */
+    let ran: string[] = []
+    const visit = (file: string): void => {
+      visited.add(file)
+      for (const statement of statements.get(file) ?? []) {
+        if (statement.kind === 'chunk') {
+          if (!visited.has(statement.file)) visit(statement.file)
+          continue
+        }
+        const {key} = resolveTarget(file, statement.specifier)
+        if (seen.has(key)) continue
+        seen.add(key)
+        for (const entry of ran) if (!followedBy.has(entry)) followedBy.set(entry, root)
+        ran = []
+      }
+      if (file !== root && isEntry(file)) ran.push(file)
+    }
+    visit(root)
+  }
+  return followedBy
+}
+
 /** The stylesheet a CSS specifier written in `file` resolves to; bare specifiers stay as they are. */
 function resolveTarget(file: string, specifier: string): CssTarget {
-  if (!specifier.startsWith('.')) return {key: `bare:${specifier}`, file: undefined}
-  const resolved = path.posix.join(path.posix.dirname(file), specifier)
-  return {key: `file:${resolved}`, file: resolved}
+  if (!specifier.startsWith('.')) return {key: `bare:${specifier}`, file: undefined, suffix: ''}
+  const suffix = RE_SPECIFIER_SUFFIX.exec(specifier)?.[0] ?? ''
+  const resolved = path.posix.join(
+    path.posix.dirname(file),
+    specifier.slice(0, specifier.length - suffix.length),
+  )
+  return {key: `file:${resolved}${suffix}`, file: resolved, suffix}
 }
 
 /** The specifier that makes a chunk in `dir` import the `outDir`-relative `file`. */
@@ -346,6 +481,20 @@ function scanStatements(
     }
   }
   return statements
+}
+
+/**
+ * The last part of the hashbang and directive prologue (`"use client"`, `"use strict"`) a chunk
+ * starts with: a statement in front of it would end the prologue, and a hashbang anywhere but
+ * at the start is a syntax error.
+ */
+function prologue(program: Program): Range | undefined {
+  let last: Range | undefined = program.hashbang ?? undefined
+  for (const node of program.body) {
+    if (node.type !== 'ExpressionStatement' || typeof node.directive !== 'string') break
+    last = node
+  }
+  return last && {start: last.start, end: last.end}
 }
 
 /** The statement's own line(s), when nothing else shares them. */

@@ -219,12 +219,19 @@ export interface PackageExperimentalOptions {
    *   `css` emits as a file has no import left to move: that pipeline already injects its import
    *   into every entry.
    * - Static and dynamic imports. Imports reached through a static import go right in front of
-   *   it, where they would have run; those reached only through `import()` go after the entry's
-   *   last import, so a lazy chunk's styles load with the entry. The traversal stops at other
-   *   entries, which carry their own CSS.
+   *   it, where they would have run. Those reached only through `import()` go after the entry's
+   *   last import: no stylesheet is inserted later, when a lazy chunk loads, as with Vite's
+   *   `cssCodeSplit: false`, and the lazy chunks drop out of `sideEffects` too. The static
+   *   traversal stops at other entries, which carry their own CSS and load with the entry; an
+   *   entry that only loads through `import()`, directly or from a lazy chunk, gets its CSS
+   *   imports copied, and keeps them.
    * - Where moving an import would change the order stylesheets run in, it stays put: when the
    *   static import that reaches it comes before one of the entry's own CSS imports (such as the
-   *   `bundle.css` import `panda` injects), and when it runs after another entry's styles.
+   *   `bundle.css` import `panda` injects), and when it runs after another entry's styles. Both
+   *   only happen behind static imports; an entry that only loads such a chunk through
+   *   `import()` still gets a copy, up front. But an entry's lazy CSS would also run wherever
+   *   another entry imports it: when that entry runs more stylesheets after it, the lazy CSS
+   *   stays in its chunk, and the importing entry loads it up front after its own instead.
    * - Imports of external packages are not inspected, so a hoisted stylesheet can run before
    *   one that an external package imports itself.
    * - Only ESM output is rewritten, and a build with inline sourcemaps is left as it is.
