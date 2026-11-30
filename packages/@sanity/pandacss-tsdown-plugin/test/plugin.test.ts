@@ -823,6 +823,91 @@ describe('pandacssPlugin', () => {
     }
   })
 
+  test('keeps the CSS import for font faces and class names outside string literals', async () => {
+    // `token('fonts.body')` inlines to "Body, sans-serif", and the face is only in `@font-face`.
+    // A class can also survive as `{display_flex: true}` or `` display_flex${extra} ``, with no
+    // quotes around the name.
+    const cwd = copyFixture(
+      'font-usage',
+      [
+        "import {defineConfig, type Config} from '@pandacss/dev'",
+        '',
+        'export default defineConfig({',
+        '  presets: [],',
+        '  preflight: false,',
+        "  include: ['./src/**/*.ts'],",
+        "  exclude: ['./src/**/*.test.ts'],",
+        "  outdir: 'styled-system',",
+        "  outExtension: 'js',",
+        "  importMap: '#styled-system',",
+        '  theme: {',
+        '    extend: {',
+        '      tokens: {',
+        "        colors: {brand: {value: '#f03e2f'}},",
+        "        fonts: {body: {value: 'Body, sans-serif'}},",
+        '      },',
+        '    },',
+        '  },',
+        '  globalFontface: {',
+        "    Body: {src: 'url(body.woff2)', fontWeight: 400, fontStyle: 'normal', fontDisplay: 'swap'},",
+        '  },',
+        "  utilities: {color: {values: 'colors'}, display: {}},",
+        '} satisfies Config)',
+        '',
+      ].join('\n'),
+    )
+    const sources: Record<string, string> = {
+      'box.ts':
+        "import {css} from '#styled-system/css'\n\nexport const box: string = css({display: 'flex'})\n\nexport function boxLabel(): string {\n  return 'box'\n}\n",
+      'color.ts':
+        "import {token} from '#styled-system/tokens'\n\nexport const color: string = token('colors.brand')\n",
+      'font.ts':
+        "import {token} from '#styled-system/tokens'\n\nexport const font: string = token('fonts.body')\n",
+      'map.ts':
+        "import {boxLabel} from './box.ts'\n\nexport const map: Record<string, boolean> = {display_flex: true, labeled: boxLabel() === 'box'}\n",
+      'template.ts':
+        "import {boxLabel} from './box.ts'\n\nexport function row(extra: string): string {\n  return `display_flex${extra}${boxLabel()}`\n}\n",
+    }
+    for (const [file, source] of Object.entries(sources)) {
+      writeFileSync(path.join(cwd, 'src', file), source)
+    }
+    const bundle = await rolldown({
+      cwd,
+      input: Object.fromEntries(
+        ['color', 'font', 'map', 'template'].map((name) => [
+          name,
+          path.join(cwd, 'src', `${name}.ts`),
+        ]),
+      ),
+      plugins: [pandacssPlugin({cwd, inject: true, transform: true})],
+    })
+    try {
+      const {output} = await bundle.generate({format: 'esm'})
+      const importsCss = (name: string) => {
+        const chunk = output.find(
+          (item) => item.type === 'chunk' && item.isEntry && item.fileName === `${name}.js`,
+        )
+        if (!chunk || chunk.type !== 'chunk') expect.unreachable(`expected ${name}.js`)
+        return chunk.code.includes('bundle.css')
+      }
+      expect(importsCss('color')).toBe(false)
+      expect(importsCss('font')).toBe(true)
+      // The class name is not a string literal in these chunks, so only a bounded match sees it
+      for (const name of ['map', 'template']) {
+        const chunk = output.find(
+          (item) => item.type === 'chunk' && item.isEntry && item.fileName === `${name}.js`,
+        )
+        if (!chunk || chunk.type !== 'chunk') expect.unreachable(`expected ${name}.js`)
+        expect(chunk.code).toContain('display_flex')
+        expect(chunk.code).not.toContain('"display_flex"')
+        expect(chunk.code).toContain('bundle.css')
+      }
+    } finally {
+      await bundle.close()
+      rmSync(cwd, {recursive: true, force: true})
+    }
+  })
+
   test('emits the stylesheet an injected import loads, even when it ends up empty', async () => {
     // Without tokens, globals or a preflight, `css({})` extracts nothing. Rewritten, nothing in
     // the output refers to the stylesheet, so neither the import nor the file is emitted. Left to

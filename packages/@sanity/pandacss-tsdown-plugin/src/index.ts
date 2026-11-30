@@ -104,6 +104,31 @@ const RE_CSS_VARIABLE_DECLARATION = /(--(?:\\.|[\w-])+)\s*:/g
 const RE_CODE_VARIABLE = /--[\w-]+/g
 /** Matches a `@keyframes` name. An inlined `token()` can name one without a class or variable. */
 const RE_KEYFRAMES = /@keyframes\s+([^{}\s]+)/g
+/** Matches one `@font-face` rule. An inlined font token names its `font-family` and nothing else. */
+const RE_FONT_FACE = /@font-face\s*\{([^{}]*)\}/g
+/** Matches the `font-family` declaration inside an `@font-face` rule. */
+const RE_FONT_FAMILY = /font-family\s*:\s*([^;]+)/g
+/**
+ * A character that can continue a class, keyframe or font name. `$`, `{` and `:` are not among
+ * them, so `` display_flex${extra} `` and `{display_flex: true}` still match `display_flex`.
+ */
+const RE_NAME_CONTINUATION = /[0-9A-Za-z_\-\u00A0-\uFFFF]/
+/** Generic families an `@font-face` stack may list next to the face it declares. */
+const GENERIC_FONT_FAMILIES = new Set([
+  'cursive',
+  'emoji',
+  'fangsong',
+  'fantasy',
+  'math',
+  'monospace',
+  'sans-serif',
+  'serif',
+  'system-ui',
+  'ui-monospace',
+  'ui-rounded',
+  'ui-sans-serif',
+  'ui-serif',
+])
 /**
  * Splits rendered code into the runs a class name can be part of: class names never hold
  * whitespace, so they are always delimited by it or by the quotes of the string literal they are
@@ -402,6 +427,8 @@ interface StylesheetNames {
   escapedVariables: string[]
   /** `@keyframes` names. An inlined animation token names one and nothing else. */
   keyframes: Set<string>
+  /** `font-family` names declared in `@font-face`. An inlined font token names one. */
+  fontFamilies: Set<string>
 }
 
 /** What `renderChunk` learned about one output, which it renders chunk by chunk. */
@@ -1718,12 +1745,24 @@ function readStylesheetNames(currentDriver: PandaDriver): StylesheetNames {
     if (RE_CODE_DELIMITERS.test(decoded)) otherClasses.add(decoded)
     else keyframes.add(decoded)
   }
+  const fontFamilies = new Set<string>()
+  for (const [, block = ''] of stylesheet.matchAll(RE_FONT_FACE)) {
+    for (const [, value = ''] of block.matchAll(RE_FONT_FAMILY)) {
+      for (const part of value.split(',')) {
+        const name = unescapeCss(part.trim().replace(/^['"]|['"]$/g, ''))
+        if (name === '' || GENERIC_FONT_FAMILIES.has(name)) continue
+        if (RE_CODE_DELIMITERS.test(name)) otherClasses.add(name)
+        else fontFamilies.add(name)
+      }
+    }
+  }
   return {
     classes,
     otherClasses: [...otherClasses],
     variables,
     escapedVariables: [...escapedVariables],
     keyframes,
+    fontFamilies,
   }
 }
 
@@ -1750,13 +1789,25 @@ function jsLiteralSpellings(value: string): string[] {
   ]
 }
 
-/** Whether rendered code refers to a class, token variable or keyframe of the stylesheet. */
-function codeUsesStylesheet(code: string, names: StylesheetNames): boolean {
-  if (names.classes.size > 0 || names.keyframes.size > 0) {
-    for (const part of code.split(RE_CODE_DELIMITERS)) {
-      if (names.classes.has(part) || names.keyframes.has(part)) return true
-    }
+/** Whether `name` occurs in `code` not as part of a longer name. */
+function codeHasBoundedName(code: string, name: string): boolean {
+  let from = 0
+  while (from <= code.length - name.length) {
+    const at = code.indexOf(name, from)
+    if (at < 0) return false
+    const before = at > 0 ? code[at - 1] : ''
+    const after = code[at + name.length] ?? ''
+    if (!RE_NAME_CONTINUATION.test(before) && !RE_NAME_CONTINUATION.test(after)) return true
+    from = at + 1
   }
+  return false
+}
+
+/** Whether rendered code refers to a class, token variable, keyframe or font face. */
+function codeUsesStylesheet(code: string, names: StylesheetNames): boolean {
+  for (const name of names.classes) if (codeHasBoundedName(code, name)) return true
+  for (const name of names.keyframes) if (codeHasBoundedName(code, name)) return true
+  for (const name of names.fontFamilies) if (codeHasBoundedName(code, name)) return true
   for (const name of names.otherClasses) {
     if (jsLiteralSpellings(name).some((spelling) => code.includes(spelling))) return true
   }
