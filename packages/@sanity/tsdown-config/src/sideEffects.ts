@@ -37,7 +37,7 @@ const RE_CSS_REQUIRE = /(?:^|[;,\n])\s*require\s*\(\s*["']([^"']+\.css(?:\?[^"']
 
 /**
  * The `package.json#sideEffects` value derived from a build: `false` when nothing is
- * side-effectful, otherwise the sorted list of package-relative paths that are.
+ * side-effectful, otherwise the list of package-relative paths that are, in code point order.
  */
 export type PackageSideEffects = false | string[]
 
@@ -120,13 +120,94 @@ export function collectSideEffects(options: {
   }
 
   if (sideEffects.size === 0) return false
-  return [...sideEffects].toSorted((a, b) => a.localeCompare(b))
+  return [...sideEffects].toSorted(compareCodePoints)
+}
+
+/**
+ * Code point order: the byte-wise `str::cmp` that oxfmt's `sort-package-json` applies to the
+ * `package.json` arrays it sorts, so the generated list is already in the order a formatter
+ * would pick. Unlike `localeCompare`, it does not depend on the ICU data or locale of the Node
+ * build that ran the build — `_` sorts after upper-case and before lower-case letters, `-`
+ * before `.`, everywhere.
+ */
+function compareCodePoints(a: string, b: string): number {
+  if (a === b) return 0
+  return a < b ? -1 : 1
+}
+
+/**
+ * The `package.json` keys oxfmt's `sortPackageJson` (the `sort-package-json` crate) places
+ * before `sideEffects`, in its order. Every other known key and every unknown key follows it,
+ * so a new `sideEffects` key belongs right after the last of these the file already has.
+ */
+const KEYS_BEFORE_SIDE_EFFECTS = new Set([
+  '$schema',
+  'name',
+  'displayName',
+  'version',
+  'stableVersion',
+  'gitHead',
+  'private',
+  'description',
+  'categories',
+  'keywords',
+  'homepage',
+  'bugs',
+  'license',
+  'author',
+  'maintainers',
+  'contributors',
+  'repository',
+  'funding',
+  'donate',
+  'sponsor',
+  'qna',
+  'publisher',
+  'man',
+  'style',
+  'example',
+  'examplestyle',
+  'assets',
+  'bin',
+  'source',
+  'directories',
+  'workspaces',
+  'binary',
+  'files',
+  'os',
+  'cpu',
+  'libc',
+  'type',
+])
+
+/**
+ * `pkg` with `sideEffects` set, keeping its place when it exists and otherwise inserting it
+ * where `sortPackageJson` would move it to, so formatting after the build changes nothing.
+ */
+function withSideEffects(
+  pkg: Record<string, unknown>,
+  sideEffects: PackageSideEffects,
+): Record<string, unknown> {
+  if ('sideEffects' in pkg) return {...pkg, sideEffects}
+  const keys = Object.keys(pkg)
+  let insertAt = 0
+  for (const [index, key] of keys.entries()) {
+    if (KEYS_BEFORE_SIDE_EFFECTS.has(key)) insertAt = index + 1
+  }
+  const result: Record<string, unknown> = {}
+  for (const [index, key] of keys.entries()) {
+    if (index === insertAt) result['sideEffects'] = sideEffects
+    result[key] = pkg[key]
+  }
+  if (insertAt === keys.length) result['sideEffects'] = sideEffects
+  return result
 }
 
 /**
  * Writes `package.json#sideEffects` to the computed value when it differs. Preserves the
  * file's indentation, newline style, and trailing newline — the same care tsdown's exports
- * writer takes — so the rewrite does not churn formatting.
+ * writer takes — and adds a missing key where oxfmt's `sortPackageJson` would put it, so the
+ * rewrite does not churn formatting and a formatter run after the build is a no-op.
  *
  * Returns whether the file changed.
  */
@@ -142,10 +223,10 @@ export function writePackageSideEffects(options: {
     return false
   }
 
-  const pkg: Record<string, unknown> = JSON.parse(originalText)
-  if (isDeepStrictEqual(pkg['sideEffects'], sideEffects)) return false
+  const original: Record<string, unknown> = JSON.parse(originalText)
+  if (isDeepStrictEqual(original['sideEffects'], sideEffects)) return false
 
-  pkg['sideEffects'] = sideEffects
+  const pkg = withSideEffects(original, sideEffects)
 
   const indent = RE_JSON_INDENT.exec(originalText)?.[1] ?? 2
   const eol = originalText.includes('\r\n') ? '\r\n' : '\n'

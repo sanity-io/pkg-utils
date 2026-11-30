@@ -1,7 +1,9 @@
 import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises'
+import {createRequire} from 'node:module'
 import {tmpdir} from 'node:os'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
+import {x} from 'tinyexec'
 import {build} from 'tsdown'
 import {afterEach, describe, expect, test} from 'vitest'
 import {collectSideEffects, writePackageSideEffects} from '../src/sideEffects.ts'
@@ -10,6 +12,56 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const cssModulesFixture = path.resolve(__dirname, 'fixtures/css-modules-library')
 const react19Fixture = path.resolve(__dirname, 'fixtures/react-19-library')
 const pandaFixture = path.resolve(__dirname, 'fixtures/panda-library')
+
+const require = createRequire(import.meta.url)
+const oxfmtBin = path.join(path.dirname(require.resolve('oxfmt/package.json')), 'bin/oxfmt')
+
+/**
+ * Output names whose relative order differs between `localeCompare` (ICU collation) and code
+ * point order: upper case, `_`, `-`, `.` and digits all sort differently under the two.
+ */
+const UNRULY_NAMES = [
+  'structure.js',
+  'presentation.js',
+  'cli.js',
+  'bundle.css',
+  '_unstable-embedded.js',
+  '_dangerously_use_private_internals_that_do_not_follow_semver/2.js',
+  '_dangerously_use_private_internals_that_do_not_follow_semver.js',
+  'Zeta.js',
+  'alpha.js',
+  'a-b.js',
+  'a.b.js',
+  'a_b.js',
+  'a10.js',
+  'a2.js',
+]
+
+/** Emits every {@link UNRULY_NAMES} file under `cwd/dist`, each one side-effectful. */
+async function writeUnrulyDist(cwd: string): Promise<void> {
+  const dist = path.join(cwd, 'dist')
+  await mkdir(path.join(dist, '_dangerously_use_private_internals_that_do_not_follow_semver'), {
+    recursive: true,
+  })
+  await Promise.all(
+    UNRULY_NAMES.map((name) =>
+      writeFile(
+        path.join(dist, name),
+        name.endsWith('.css') ? '.x{}' : 'import "./bundle.css";\n',
+        'utf8',
+      ),
+    ),
+  )
+}
+
+/** Whether `dir/package.json` already is what oxfmt's defaults (`sortPackageJson` on) print. */
+async function isOxfmtClean(dir: string): Promise<boolean> {
+  await writeFile(path.join(dir, '.oxfmtrc.json'), '{}\n', 'utf8')
+  const {exitCode} = await x(process.execPath, [oxfmtBin, '--check', 'package.json'], {
+    nodeOptions: {cwd: dir},
+  })
+  return exitCode === 0
+}
 
 const tempDirs: string[] = []
 
@@ -107,6 +159,33 @@ describe('collectSideEffects', () => {
     expect(collectSideEffects({cwd, outDir: 'dist'})).toBe(false)
   })
 
+  test('orders entries by code point, the order oxfmt sorts package.json arrays in', async () => {
+    const cwd = await tempDir()
+    await writeUnrulyDist(cwd)
+
+    const sideEffects = collectSideEffects({cwd, outDir: 'dist'})
+    expect(sideEffects).toEqual([
+      './dist/Zeta.js',
+      './dist/_dangerously_use_private_internals_that_do_not_follow_semver.js',
+      './dist/_dangerously_use_private_internals_that_do_not_follow_semver/2.js',
+      './dist/_unstable-embedded.js',
+      './dist/a-b.js',
+      './dist/a.b.js',
+      './dist/a10.js',
+      './dist/a2.js',
+      './dist/a_b.js',
+      './dist/alpha.js',
+      './dist/bundle.css',
+      './dist/cli.js',
+      './dist/presentation.js',
+      './dist/structure.js',
+    ])
+    // The same order `Array#toSorted` with no comparator picks, and not ICU collation
+    const list = sideEffects as string[]
+    expect(list).toEqual(list.toSorted())
+    expect(list).not.toEqual(list.toSorted((a, b) => a.localeCompare(b, 'en')))
+  })
+
   test('reports why each file is listed', async () => {
     const cwd = await tempDir()
     const dist = path.join(cwd, 'dist')
@@ -149,6 +228,67 @@ describe('writePackageSideEffects', () => {
     expect(await readFile(packageJsonPath, 'utf8')).toBe(
       '{\n  "name": "example",\n  "sideEffects": [\n    "./dist/index.js",\n    "./dist/style.css"\n  ]\n}\n',
     )
+  })
+
+  test('inserts a missing sideEffects where oxfmt sorts the key to', async () => {
+    const cwd = await tempDir()
+    const packageJsonPath = path.join(cwd, 'package.json')
+    await writeFile(
+      packageJsonPath,
+      `${JSON.stringify(
+        {
+          name: 'example',
+          version: '1.0.0',
+          license: 'MIT',
+          files: ['dist'],
+          type: 'module',
+          main: './dist/index.js',
+          exports: {'.': './dist/index.js'},
+          scripts: {build: 'tsdown'},
+          devDependencies: {tsdown: '*'},
+          custom: true,
+        },
+        null,
+        2,
+      )}\n`,
+      'utf8',
+    )
+    expect(await isOxfmtClean(cwd)).toBe(true)
+
+    expect(writePackageSideEffects({packageJsonPath, sideEffects: false})).toBe(true)
+
+    expect(Object.keys(JSON.parse(await readFile(packageJsonPath, 'utf8')))).toEqual([
+      'name',
+      'version',
+      'license',
+      'files',
+      'type',
+      'sideEffects',
+      'main',
+      'exports',
+      'scripts',
+      'devDependencies',
+      'custom',
+    ])
+    expect(await isOxfmtClean(cwd)).toBe(true)
+  })
+
+  test('writes a list oxfmt leaves alone', async () => {
+    const cwd = await tempDir()
+    const packageJsonPath = path.join(cwd, 'package.json')
+    await writeFile(
+      packageJsonPath,
+      `${JSON.stringify({name: 'example', type: 'module', sideEffects: true, main: './dist/index.js'}, null, 2)}\n`,
+      'utf8',
+    )
+    expect(await isOxfmtClean(cwd)).toBe(true)
+
+    await writeUnrulyDist(cwd)
+    const sideEffects = collectSideEffects({cwd, outDir: 'dist'})
+    expect(writePackageSideEffects({packageJsonPath, sideEffects})).toBe(true)
+
+    expect(JSON.parse(await readFile(packageJsonPath, 'utf8')).sideEffects).toEqual(sideEffects)
+    expect(await isOxfmtClean(cwd)).toBe(true)
   })
 
   test('is a no-op when the value already matches', async () => {

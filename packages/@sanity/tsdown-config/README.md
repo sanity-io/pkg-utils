@@ -318,7 +318,11 @@ actually produced:
   `import "<pkg>/style.css"` injected by `css` / `panda`)
 
 When nothing is side-effectful the field is set to `false`. Exact paths replace hand-maintained
-globs like `"*.css"`, so a removed file cannot linger in the allowlist.
+globs like `"*.css"`, so a removed file cannot linger in the allowlist. The list is written in
+code point order — the order [oxfmt](https://oxc.rs/docs/guide/usage/formatter) sorts
+`package.json` arrays in, independent of the locale of the machine that built — and a missing
+`sideEffects` key is added where oxfmt's `sortPackageJson` places it, so formatting after a build
+changes nothing.
 
 ```json
 {
