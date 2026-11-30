@@ -413,18 +413,26 @@ export default defineConfig({
 - Bare specifiers and relative ones are both moved; a relative specifier is rewritten for the
   entry it moves into. Each entry gets the imports once each.
 - Imports reached through a static import go right in front of it, where they would have run.
-  Those reached only through a dynamic `import()` go after the entry's last import: a lazy
-  chunk's styles load with the entry instead of with the lazy chunk.
-- The traversal stops at other entries, which carry their own CSS.
+  Those reached only through a dynamic `import()` go after the entry's last import, however many
+  lazy chunks deep: a lazy chunk's styles load with the entry instead of with the lazy chunk, so
+  no stylesheet is inserted later on, like with Vite's `cssCodeSplit: false`. The lazy chunks
+  drop out of `sideEffects` too.
+- The static traversal stops at other entries, which carry their own CSS and load with the
+  entry. An entry that only loads through `import()`, directly or from a lazy chunk, gets its
+  CSS imports copied into the entry that loads it, and keeps them.
 - Where moving an import would change the order stylesheets run in, it stays where it is: when
   the static import that reaches it comes before one of the entry's own CSS imports, such as the
   `bundle.css` import that [`panda`](#panda) injects, and when it runs after another entry's
-  styles.
+  styles. Both only happen behind static imports: an entry that only loads such a chunk through
+  `import()` still gets a copy, up front.
+- A relative specifier's query (`./theme.css?inline`) is kept as written, and hoisted imports go
+  after a hashbang and directives such as `"use client"`.
 - Imports of external packages are not inspected: a hoisted stylesheet can run before a
   stylesheet that an external package imports itself.
 - Only ESM output is rewritten, and a build with inline sourcemaps is left as it is.
 - `DEBUG=sanity:side-effects` reports `hoisted by sanity-css-hoist from <chunk>` for each moved
-  import.
+  import, and whether the entry loads that chunk with `import()`. A hashed chunk that keeps a
+  CSS import, and so stays listed, says which entry needs it in place.
 
 ## dts
 

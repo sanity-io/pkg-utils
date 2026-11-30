@@ -36,10 +36,28 @@ export interface CssHoist {
   specifier: string
   /** The output chunk that held the import before it was hoisted. */
   fromChunk: string
+  /** Whether the entry only loads `fromChunk` through a dynamic `import()`. */
+  lazy: boolean
+  /**
+   * Why `fromChunk` still carries the import: it is an entry, which keeps its own CSS imports, or
+   * another entry needs it there to keep the order its stylesheets run in.
+   */
+  alsoKept?: 'entry' | 'order'
+}
+
+/**
+ * A CSS import that `sanity-css-hoist` left in a non-entry chunk, because moving it into `entry`
+ * would change the order that entry's stylesheets run in.
+ */
+export interface CssKept {
+  plugin: string
+  specifier: string
+  entry: string
 }
 
 interface CssHoistsApi {
   cssHoists: ReadonlyMap<string, CssHoist[]>
+  cssKept?: ReadonlyMap<string, CssKept[]>
 }
 
 /** Module ids from an entry module down to a module; `dynamic` marks a dynamic import edge. */
@@ -51,6 +69,7 @@ interface ChunkProvenance {
   cssImports: {id: string; chain: ModuleChain}[]
   injections: {injection: CssInjection; chain: ModuleChain}[]
   hoists: CssHoist[]
+  kept: CssKept[]
   /** From an entry module to the chunk's facade (or first) module. */
   chain: ModuleChain
 }
@@ -154,6 +173,7 @@ export function sideEffectsDebugPlugin(): TsdownPlugin {
             cssImports,
             injections,
             hoists: hoisters.flatMap(({cssHoists}) => cssHoists.get(file) ?? []),
+            kept: hoisters.flatMap(({cssKept}) => cssKept?.get(file) ?? []),
             chain: ownModule === undefined ? [] : chain(ownModule),
           })
         }
@@ -225,9 +245,7 @@ function formatSideEffectsReport(options: {
           }
           const hoist = chunk?.hoists.find((entry) => entry.specifier === specifier)
           if (hoist) {
-            lines.push(
-              `    reason: imports "${specifier}", hoisted by ${hoist.plugin} from ${hoist.fromChunk}, which no longer carries it`,
-            )
+            lines.push(`    reason: imports "${specifier}", ${describeHoist(hoist)}`)
             continue
           }
           if (!chunk) {
@@ -242,7 +260,12 @@ function formatSideEffectsReport(options: {
             )
             continue
           }
-          lines.push(`    reason: imports "${specifier}", kept from the source`)
+          const kept = chunk.kept.find((entry) => entry.specifier === specifier)
+          lines.push(
+            kept
+              ? `    reason: imports "${specifier}", kept from the source: ${kept.plugin} leaves it in place, since moving it into ${kept.entry} would change the order its stylesheets run in`
+              : `    reason: imports "${specifier}", kept from the source`,
+          )
           for (const {chain} of matching) lines.push(`      ${formatChain(chain)}`)
         }
         break
@@ -251,6 +274,25 @@ function formatSideEffectsReport(options: {
     }
   }
   return lines.join('\n')
+}
+
+function describeHoist(hoist: CssHoist): string {
+  const from = `hoisted by ${hoist.plugin} from ${hoist.fromChunk}`
+  const upFront = hoist.lazy
+    ? `${from}, which this entry loads with import(), so the stylesheet loads up front;`
+    : `${from},`
+  switch (hoist.alsoKept) {
+    case undefined:
+      return hoist.lazy
+        ? `${upFront} ${hoist.fromChunk} no longer carries it`
+        : `${upFront} which no longer carries it`
+    case 'entry':
+      return `${upFront} ${hoist.fromChunk} is an entry, and keeps its own import`
+    case 'order':
+      return `${upFront} ${hoist.fromChunk} still carries it, for an entry that needs it there to keep the order its stylesheets run in`
+    default:
+      return hoist.alsoKept satisfies never
+  }
 }
 
 /** Whether a module's resolved CSS import id is what the emitted code imports as `specifier`. */

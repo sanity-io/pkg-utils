@@ -2,7 +2,7 @@ import path from 'node:path'
 import {parseAst} from 'rolldown/parseAst'
 import {describe, expect, test} from 'vitest'
 import {cssHoistPlugin} from '../src/cssHoistPlugin.ts'
-import type {CssHoist} from '../src/sideEffectsDebug.ts'
+import type {CssHoist, CssKept} from '../src/sideEffectsDebug.ts'
 
 interface ChunkSpec {
   code: string
@@ -17,6 +17,7 @@ interface Result {
   code: Record<string, string>
   mappings: Record<string, string>
   hoists: Map<string, CssHoist[]>
+  kept: Map<string, CssKept[]>
 }
 
 /** The key the plugin records an output file's hoists under. */
@@ -60,7 +61,7 @@ function run(chunks: Record<string, ChunkSpec>, format: 'es' | 'cjs' = 'es'): Re
     false,
   ])
 
-  const api = plugin.api as {cssHoists: Map<string, CssHoist[]>}
+  const api = plugin.api as {cssHoists: Map<string, CssHoist[]>; cssKept: Map<string, CssKept[]>}
   const code: Record<string, string> = {}
   const mappings: Record<string, string> = {}
   for (const [fileName, output] of Object.entries(bundle)) {
@@ -68,7 +69,7 @@ function run(chunks: Record<string, ChunkSpec>, format: 'es' | 'cjs' = 'es'): Re
     if (value.type === 'chunk') code[fileName] = value.code ?? ''
     else if (value.source) mappings[fileName] = JSON.parse(value.source).mappings
   }
-  return {code, mappings, hoists: api.cssHoists}
+  return {code, mappings, hoists: api.cssHoists, kept: api.cssKept}
 }
 
 describe('cssHoistPlugin', () => {
@@ -238,6 +239,25 @@ describe('cssHoistPlugin', () => {
     })
   })
 
+  test('keeps the order of stylesheets that one entry moves and another keeps in place', () => {
+    const chunks = {
+      'a.js': {
+        isEntry: true,
+        imports: ['b.js', 'x.js', 'y.js'],
+        code: 'import "./b.js";\nimport "./x.js";\nimport "./y.js";\nimport "dep/own.css";\n',
+      },
+      'b.js': {isEntry: true, code: 'import "dep/b.css";\n'},
+      'c.js': {isEntry: true, imports: ['y.js'], code: 'import "./y.js";\n'},
+      'x.js': {code: 'import "dep/x.css";\n'},
+      'y.js': {imports: ['b.js'], code: 'import "./b.js";\nimport "dep/y.css";\n'},
+    }
+    const {code} = run(chunks)
+
+    // `c.js` keeps `dep/y.css` in `y.js`, behind `dep/b.css`; `a.js` keeps both of its
+    // stylesheets where they are, so `dep/x.css` still runs before `dep/y.css`
+    expect(code).toEqual(Object.fromEntries(Object.entries(chunks).map(([f, c]) => [f, c.code])))
+  })
+
   test('hoists in front of an import that follows an imported entry', () => {
     const {code} = run({
       'a.js': {
@@ -267,7 +287,12 @@ describe('cssHoistPlugin', () => {
     expect(code['a.js']).toBe('import "./styles/table.css?v=1";\nimport "./shared.js";\n')
     expect(code['nested/e.js']).toBe('import "../styles/table.css?v=1";\nimport "../shared.js";\n')
     expect(hoists.get(outFile('nested/e.js'))).toEqual([
-      {plugin: 'sanity-css-hoist', specifier: '../styles/table.css?v=1', fromChunk: 'shared.js'},
+      {
+        plugin: 'sanity-css-hoist',
+        specifier: '../styles/table.css?v=1',
+        fromChunk: 'shared.js',
+        lazy: false,
+      },
     ])
   })
 
@@ -390,19 +415,105 @@ describe('cssHoistPlugin', () => {
     ])
   })
 
-  test('does not hoist through a dynamic import of another entry', () => {
-    const {code} = run({
+  test('loads the CSS of an entry it imports with `import()` up front, and the entry keeps it', () => {
+    const {code, hoists} = run({
       'a.js': {
         isEntry: true,
         dynamicImports: ['b.js'],
         code: 'export const load = () => import("./b.js");\n',
       },
-      'b.js': {isEntry: true, imports: ['shared.js'], code: 'import "./shared.js";\n'},
+      'b.js': {
+        isEntry: true,
+        imports: ['shared.js'],
+        code: 'import "dep/b.css";\nimport "./shared.js";\n',
+      },
       'shared.js': {code: 'import "dep/styles.css";\n'},
     })
 
-    expect(code['a.js']).toBe('export const load = () => import("./b.js");\n')
-    expect(code['b.js']).toBe('import "dep/styles.css";\nimport "./shared.js";\n')
+    expect(code['a.js']).toBe(
+      'import "dep/b.css";\nimport "dep/styles.css";\nexport const load = () => import("./b.js");\n',
+    )
+    expect(code['b.js']).toBe(
+      'import "dep/b.css";\nimport "dep/styles.css";\nimport "./shared.js";\n',
+    )
+    expect(code['shared.js']).toBe('')
+    expect(hoists.get(outFile('a.js'))).toEqual([
+      {
+        plugin: 'sanity-css-hoist',
+        specifier: 'dep/b.css',
+        fromChunk: 'b.js',
+        lazy: true,
+        alsoKept: 'entry',
+      },
+      {plugin: 'sanity-css-hoist', specifier: 'dep/styles.css', fromChunk: 'shared.js', lazy: true},
+    ])
+  })
+
+  test('hoists the CSS of a lazy chunk that imports an entry, after the styles of the entry', () => {
+    const {code} = run({
+      'a.js': {
+        isEntry: true,
+        dynamicImports: ['lazy.js'],
+        code: 'export const load = () => import("./lazy.js");\n',
+      },
+      'b.js': {isEntry: true, code: 'import "dep/b.css";\n'},
+      'lazy.js': {imports: ['b.js'], code: 'import "./b.js";\nimport "dep/lazy.css";\n'},
+    })
+
+    // Unlike behind a static import, `dep/lazy.css` doesn't stay put: it would load late, and
+    // `dep/b.css` comes with it, so the two keep their order
+    expect(code['a.js']).toBe(
+      'import "dep/b.css";\nimport "dep/lazy.css";\nexport const load = () => import("./lazy.js");\n',
+    )
+    expect(code['b.js']).toBe('import "dep/b.css";\n')
+    expect(code['lazy.js']).toBe('import "./b.js";\n')
+  })
+
+  test('does not copy the CSS of an entry it already imports statically', () => {
+    const {code, hoists} = run({
+      'a.js': {
+        isEntry: true,
+        imports: ['b.js'],
+        dynamicImports: ['lazy.js'],
+        code: 'import "./b.js";\nexport const load = () => import("./lazy.js");\n',
+      },
+      'b.js': {isEntry: true, code: 'import "dep/b.css";\n'},
+      'lazy.js': {imports: ['b.js'], code: 'import "./b.js";\nimport "dep/lazy.css";\n'},
+    })
+
+    expect(code['a.js']).toBe(
+      'import "./b.js";\nimport "dep/lazy.css";\nexport const load = () => import("./lazy.js");\n',
+    )
+    expect(code['lazy.js']).toBe('import "./b.js";\n')
+    expect(hoists.get(outFile('a.js'))?.map(({fromChunk}) => fromChunk)).toEqual(['lazy.js'])
+  })
+
+  test('copies a lazy stylesheet that another entry keeps in place, and says why it stays', () => {
+    const {code, hoists, kept} = run({
+      // Planned first: the later entry's pin must still be recorded on this one's copy
+      'late.js': {
+        isEntry: true,
+        dynamicImports: ['s.js'],
+        code: 'export const load = () => import("./s.js");\n',
+      },
+      'eager.js': {isEntry: true, imports: ['s.js'], code: 'import "./s.js";\n'},
+      'b.js': {isEntry: true, code: 'import "dep/b.css";\n'},
+      's.js': {imports: ['b.js'], code: 'import "./b.js";\nimport "dep/s.css";\n'},
+    })
+
+    // `eager.js` needs `dep/s.css` after `dep/b.css`, which runs inside `s.js`
+    expect(code['eager.js']).toBe('import "./s.js";\n')
+    expect(code['s.js']).toBe('import "./b.js";\nimport "dep/s.css";\n')
+    expect(code['late.js']).toBe(
+      'import "dep/b.css";\nimport "dep/s.css";\nexport const load = () => import("./s.js");\n',
+    )
+    expect(hoists.get(outFile('late.js'))?.map(({alsoKept}) => alsoKept)).toEqual([
+      'entry',
+      'order',
+    ])
+    expect(kept.get(outFile('s.js'))).toEqual([
+      {plugin: 'sanity-css-hoist', specifier: 'dep/s.css', entry: 'eager.js'},
+    ])
   })
 
   test('puts hoisted CSS after the hashbang and directive prologue', () => {

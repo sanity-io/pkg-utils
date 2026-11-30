@@ -1207,6 +1207,12 @@ snapshots:
 			},
 		},
 
+		"packages/@sanity/tsdown-config/test/fixtures/hoist-kept-css-library": {
+			"dependencies": {
+				"dummy-side-effects": "workspace:*",
+			},
+		},
+
 		"packages/@sanity/tsdown-config/test/fixtures/hoisted-css-library": {
 			"dependencies": {
 				"dummy-side-effects": "workspace:*",

@@ -84,10 +84,28 @@ describe('experimental.hoistCssImportsToEntry', () => {
     expect(await read(await hashed('dominated'))).not.toContain('.css')
   })
 
-  test('lists only the entries in `sideEffects`, and no longer the shared chunk', async () => {
+  test('loads the CSS of an entry that a lazy chunk imports up front too, before its own', async () => {
+    const [e, b, late] = await Promise.all([read('e.js'), read('b.js'), hashed('late')])
+
+    // `late` runs the `b` entry, whose CSS comes from the shared chunk, then its own CSS
+    expect(e).toMatch(
+      /^import "dummy-side-effects\/styles\.css";\nimport "dummy-side-effects\/side-effect-late\.css";\n/,
+    )
+    expect(b).toMatch(/^import "dummy-side-effects\/styles\.css";\n/)
+    expect(await read(late)).toMatch(/^import \{ b \} from "\.\/b\.js";\n/)
+    expect(await read(late)).not.toContain('.css')
+  })
+
+  test('lists only the entries in `sideEffects`, and no longer the shared or lazy chunks', async () => {
     const {sideEffects} = JSON.parse(await readFile(path.join(fixtureDir, 'package.json'), 'utf8'))
 
-    expect(sideEffects).toEqual(['./dist/a.js', './dist/b.js', './dist/d.js', './dist/style.css'])
+    expect(sideEffects).toEqual([
+      './dist/a.js',
+      './dist/b.js',
+      './dist/d.js',
+      './dist/e.js',
+      './dist/style.css',
+    ])
   })
 
   test('is off by default: the shared chunk keeps the import, and is listed in `sideEffects`', async () => {
@@ -132,13 +150,35 @@ describe('experimental.hoistCssImportsToEntry', () => {
     })
     const output = `${stdout}${stderr}`
 
-    expect(output).toContain('sideEffects of @fixtures/hoisted-css-library: 4 files')
+    expect(output).toContain('sideEffects of @fixtures/hoisted-css-library: 5 files')
     expect(output).toMatch(
       /\.\/dist\/b\.js\n {4}reason: imports "dummy-side-effects\/styles\.css", hoisted by sanity-css-hoist from shared-[\w-]+\.js, which no longer carries it\n/,
     )
     expect(output).toMatch(
-      /\.\/dist\/d\.js\n {4}reason: imports "dummy-side-effects\/styles\.css", hoisted by sanity-css-hoist from shared-[\w-]+\.js, which no longer carries it\n {4}reason: imports "dummy-side-effects\/side-effect-lazy\.css", hoisted by sanity-css-hoist from lazy-[\w-]+\.js, which no longer carries it\n/,
+      /\.\/dist\/d\.js\n {4}reason: imports "dummy-side-effects\/styles\.css", hoisted by sanity-css-hoist from (shared-[\w-]+\.js), which this entry loads with import\(\), so the stylesheet loads up front; \1 no longer carries it\n {4}reason: imports "dummy-side-effects\/side-effect-lazy\.css", hoisted by sanity-css-hoist from (lazy-[\w-]+\.js), which this entry loads with import\(\), so the stylesheet loads up front; \2 no longer carries it\n/,
     )
-    expect(output).not.toMatch(/\.\/dist\/(?:shared|lazy)-/)
+    expect(output).toMatch(
+      /\.\/dist\/e\.js\n {4}reason: imports "dummy-side-effects\/styles\.css", hoisted by sanity-css-hoist from shared-[\w-]+\.js, which this entry loads with import\(\), so the stylesheet loads up front; [^\n]+\n {4}reason: imports "dummy-side-effects\/side-effect-late\.css", hoisted by sanity-css-hoist from late-[\w-]+\.js, which this entry loads with import\(\)/,
+    )
+    expect(output).not.toMatch(/\.\/dist\/(?:shared|lazy|late)-/)
+  })
+
+  test('DEBUG=sanity:side-effects says why a hashed chunk keeps its CSS import', async () => {
+    const {stdout, stderr} = await x('pnpm', ['exec', 'tsdown', '--logLevel', 'warn'], {
+      throwOnError: true,
+      nodeOptions: {
+        cwd: path.resolve(__dirname, 'fixtures/hoist-kept-css-library'),
+        env: {...process.env, DEBUG: 'sanity:side-effects', DEBUG_HIDE_DATE: 'true'},
+      },
+    })
+    const output = `${stdout}${stderr}`
+
+    expect(output).toContain('sideEffects of @fixtures/hoist-kept-css-library: 3 files')
+    expect(output).toMatch(
+      /\.\/dist\/b\.js\n {4}reason: imports "dummy-side-effects\/styles\.css", hoisted by sanity-css-hoist from (shared-[\w-]+\.js), which this entry loads with import\(\), so the stylesheet loads up front; \1 still carries it, for an entry that needs it there to keep the order its stylesheets run in\n/,
+    )
+    expect(output).toMatch(
+      /\.\/dist\/shared-[\w-]+\.js {2}\[HASHED CHUNK: shared chunk, not an entry\]\n {4}reason: imports "dummy-side-effects\/styles\.css", kept from the source: sanity-css-hoist leaves it in place, since moving it into a\.js would change the order its stylesheets run in\n {6}src\/a\.ts -> src\/shared\.ts -> dummy-side-effects\/styles\.css\n/,
+    )
   })
 })
