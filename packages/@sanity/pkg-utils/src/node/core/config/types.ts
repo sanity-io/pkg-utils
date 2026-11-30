@@ -248,6 +248,9 @@ export interface PkgConfigOptions {
    * and JS files that import stylesheets the build produced. Defaults to on (via
    * `@sanity/tsdown-config`); set `sideEffects: false` to leave the field untouched. Skipped
    * automatically in watch mode.
+   *
+   * The field describes the published files only: the package's own sources are bundled as if
+   * it were absent, so the field one build writes never changes the output of the next.
    * @defaultValue true
    */
   sideEffects?: boolean

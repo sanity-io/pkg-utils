@@ -8,6 +8,9 @@ import {defineConfig} from '../src/index.ts'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const fixtureDir = path.resolve(__dirname, 'fixtures/react-19-library')
 
+/** Always registered: keeps `package.json#sideEffects` from applying to the package's own sources. */
+const SOURCE_SIDE_EFFECTS = 'sanity:source-side-effects'
+
 function getPluginNames(config: UserConfig) {
   const {plugins} = config
   if (!Array.isArray(plugins)) return undefined
@@ -18,29 +21,34 @@ function getPluginNames(config: UserConfig) {
 
 describe('reactCompiler option', () => {
   test('is disabled by default', async () => {
-    expect(getPluginNames(await defineConfig())).toEqual([])
-    expect(getPluginNames(await defineConfig({reactCompiler: false}))).toEqual([])
+    expect(getPluginNames(await defineConfig())).toEqual([SOURCE_SIDE_EFFECTS])
+    expect(getPluginNames(await defineConfig({reactCompiler: false}))).toEqual([
+      SOURCE_SIDE_EFFECTS,
+    ])
   })
 
   test('adds the oxc compiler plugin when enabled', async () => {
     expect(getPluginNames(await defineConfig({reactCompiler: true}))).toEqual([
+      SOURCE_SIDE_EFFECTS,
       'vite:react-compiler',
     ])
     expect(getPluginNames(await defineConfig({reactCompiler: {target: '19'}}))).toEqual([
+      SOURCE_SIDE_EFFECTS,
       'vite:react-compiler',
     ])
     expect(
       getPluginNames(await defineConfig({reactCompiler: {target: '19', transform: 'oxc'}})),
-    ).toEqual(['vite:react-compiler'])
+    ).toEqual([SOURCE_SIDE_EFFECTS, 'vite:react-compiler'])
   })
 
   test('adds the babel plugin with `transform: "babel"`', async () => {
     expect(getPluginNames(await defineConfig({reactCompiler: {transform: 'babel'}}))).toEqual([
+      SOURCE_SIDE_EFFECTS,
       '@rolldown/plugin-babel',
     ])
     expect(
       getPluginNames(await defineConfig({reactCompiler: {target: '19', transform: 'babel'}})),
-    ).toEqual(['@rolldown/plugin-babel'])
+    ).toEqual([SOURCE_SIDE_EFFECTS, '@rolldown/plugin-babel'])
   })
 })
 

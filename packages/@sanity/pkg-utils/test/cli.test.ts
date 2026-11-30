@@ -149,6 +149,45 @@ describe.skipIf(process.platform === 'win32')('cli', () => {
     expect(distIndexCjs).toContain('answer')
   })
 
+  test('should build `own-side-effect` package the same before and after it wrote `sideEffects`', async () => {
+    const project = await spawnProject('own-side-effect')
+    const packageJsonPath = path.resolve(project.cwd, 'package.json')
+    const original = await fs.readFile(packageJsonPath, 'utf-8')
+    const {sideEffects: _generated, ...withoutField} = JSON.parse(original)
+    const readDist = async (): Promise<Record<string, string>> => {
+      const files = (await fs.readdir(path.resolve(project.cwd, 'dist'))).toSorted()
+      const dist: Record<string, string> = {}
+      for (const file of files) dist[file] = await project.readFile(`dist/${file}`)
+      return dist
+    }
+    const readSideEffectsField = async (): Promise<unknown> =>
+      JSON.parse(await fs.readFile(packageJsonPath, 'utf-8')).sideEffects
+
+    try {
+      // The first build of a package that has never been built: no `sideEffects` field yet
+      await fs.writeFile(packageJsonPath, `${JSON.stringify(withoutField, null, 2)}\n`, 'utf-8')
+      await project.run('build')
+      const first = await readDist()
+      expect(await readSideEffectsField()).toBe(false)
+
+      // The side-effect-only `src/register.ts` module is bundled for what it does…
+      const sharedChunk = await findDistFile(project, /^answer-[\w-]+\.js$/)
+      expect(first[path.basename(sharedChunk)]).toContain(
+        'globalThis.__ownSideEffectRegistered = !0',
+      )
+
+      // …and the second build, which now sees `sideEffects: false` in package.json, must not
+      // apply it to the package's own sources and drop that module (rolldown reads the field
+      // for every module in the package, not just for dependencies) — the output, hashed chunk
+      // names included, and the generated field stay the same from build to build
+      await project.run('build')
+      expect(await readDist()).toEqual(first)
+      expect(await readSideEffectsField()).toBe(false)
+    } finally {
+      await fs.writeFile(packageJsonPath, original, 'utf-8')
+    }
+  })
+
   test('should build `node-condition` package', async () => {
     const project = await spawnProject('node-condition')
     const stdout = await project.run('build')

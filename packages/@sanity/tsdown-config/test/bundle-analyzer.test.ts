@@ -10,6 +10,9 @@ const fixtureDir = path.resolve(__dirname, 'fixtures/bundle-analyzer-library')
 
 const BUNDLE_ANALYZER_PLUGIN = 'builtin:bundle-analyzer'
 
+/** Always registered: keeps `package.json#sideEffects` from applying to the package's own sources. */
+const SOURCE_SIDE_EFFECTS = 'sanity:source-side-effects'
+
 function getPlugins(config: UserConfig) {
   const {plugins} = config
   if (!Array.isArray(plugins)) return []
@@ -29,14 +32,17 @@ function getBundleAnalyzerOptions(config: UserConfig) {
 
 describe('bundleAnalyzer option', () => {
   test('is disabled by default', async () => {
-    expect(getPluginNames(await defineConfig())).toEqual([])
-    expect(getPluginNames(await defineConfig({bundleAnalyzer: false}))).toEqual([])
+    expect(getPluginNames(await defineConfig())).toEqual([SOURCE_SIDE_EFFECTS])
+    expect(getPluginNames(await defineConfig({bundleAnalyzer: false}))).toEqual([
+      SOURCE_SIDE_EFFECTS,
+    ])
   })
 
   test('adds the analyzer plugin with the markdown default when enabled', async () => {
     // Rolldown's own default is `format: 'json'`; this config selects markdown so `true`
     // matches the LLM-friendly report Sanity library builds want
     expect(getPluginNames(await defineConfig({bundleAnalyzer: true}))).toEqual([
+      SOURCE_SIDE_EFFECTS,
       BUNDLE_ANALYZER_PLUGIN,
     ])
     expect(getBundleAnalyzerOptions(await defineConfig({bundleAnalyzer: true}))).toEqual({
@@ -73,8 +79,12 @@ describe('bundleAnalyzer option', () => {
     if (!compiled || !reactServer)
       throw new Error('expected the compiled and react-server variants')
 
-    expect(getPluginNames(compiled)).toEqual(['vite:react-compiler', BUNDLE_ANALYZER_PLUGIN])
-    expect(getPluginNames(reactServer)).toEqual([])
+    expect(getPluginNames(compiled)).toEqual([
+      SOURCE_SIDE_EFFECTS,
+      'vite:react-compiler',
+      BUNDLE_ANALYZER_PLUGIN,
+    ])
+    expect(getPluginNames(reactServer)).toEqual([SOURCE_SIDE_EFFECTS])
   })
 })
 

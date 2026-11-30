@@ -19,13 +19,20 @@ describe('programmatic composition via mergeConfig', () => {
     const pluginNames = (composed.plugins as Rolldown.Plugin[]).map(
       (plugin) => plugin && typeof plugin === 'object' && 'name' in plugin && plugin.name,
     )
-    // The CSS plugin from the base config survives, the host plugin is appended
-    expect(pluginNames).toEqual(['sanity-css-node-compat', 'composition-marker'])
+    // The plugins from the base config survive, the host plugin is appended
+    expect(pluginNames).toEqual([
+      'sanity:source-side-effects',
+      'sanity-css-node-compat',
+      'composition-marker',
+    ])
   })
 
-  test('appends plugins even when the base config added none', async () => {
+  test('appends plugins after the ones every config carries', async () => {
     const composed = mergeConfig(await defineConfig(), {plugins: [marker]})
-    expect(composed.plugins).toEqual([marker])
+    expect(composed.plugins).toEqual([
+      expect.objectContaining({name: 'sanity:source-side-effects'}),
+      marker,
+    ])
   })
 
   test('deep-merges plain objects over the defaults', async () => {

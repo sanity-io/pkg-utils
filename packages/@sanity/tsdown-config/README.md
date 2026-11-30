@@ -340,6 +340,15 @@ export default defineConfig({
 
 Skipped in watch mode (rewriting `package.json` would re-trigger the watcher).
 
+The field describes the published files, and only those: rolldown would otherwise also apply it
+to the package's own sources (it reads the nearest `package.json#sideEffects` for every module it
+bundles, not just for dependencies), so that the build after the one that wrote the field drops
+the side-effect-only modules the first build kept, and the output changes from build to build.
+This config bundles the sources as if the field were absent — rolldown analyzes each module's
+statements, like it does for a package without the field — whether the field is generated or
+hand-maintained. Dependencies keep their own `sideEffects` metadata, and an explicit
+`treeshake.moduleSideEffects` (through `mergeConfig`) still decides for every module.
+
 ### Debugging `sideEffects`
 
 Set `DEBUG=sanity:side-effects` (it also matches `DEBUG=sanity:*` and `DEBUG=*`) to log why each
