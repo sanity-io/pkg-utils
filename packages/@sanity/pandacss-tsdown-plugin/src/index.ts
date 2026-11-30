@@ -328,6 +328,31 @@ export interface PandacssPluginApi {
    * `tsdownConfigResolved` hook once per output format, with the same values.
    */
   setBuildContext(context: BuildContext): void
+  /**
+   * Why `inject` added the CSS import to each output chunk it injected into, keyed by the
+   * absolute path of the chunk's output file. Read by `@sanity/tsdown-config`'s
+   * `DEBUG=sanity:side-effects` report.
+   */
+  readonly cssInjections: ReadonlyMap<string, CssInjection>
+}
+
+/**
+ * Why a CSS import was injected into an entry chunk: the entry chunk, or a chunk it imports,
+ * holds a module with styles.
+ * @public
+ */
+export interface CssInjection {
+  /** The plugin that injected the import. */
+  plugin: string
+  /** The injected specifier, e.g. `"<pkg>/bundle.css"`. */
+  specifier: string
+  /**
+   * The output chunks from the injected entry chunk to the chunk holding
+   * {@link CssInjection.moduleId | `moduleId`}, as file names in the output directory.
+   */
+  chunks: string[]
+  /** The module with styles that made the entry chunk need the CSS. */
+  moduleId: string
 }
 
 /**
@@ -445,6 +470,7 @@ export function pandacssPlugin(options: Options = {}): PandacssPlugin {
    * output to decide which entry chunks import the CSS.
    */
   const pandaModules = new Set<string>()
+  const cssInjections = new Map<string, CssInjection>()
   /** Diagnostics already reported, so repeated scans don't warn about the same thing again. */
   const reportedDiagnostics = new Set<string>()
 
@@ -685,6 +711,7 @@ export function pandacssPlugin(options: Options = {}): PandacssPlugin {
         if (context.cwd !== undefined) contextCwd = context.cwd
         if (context.outDir !== undefined) contextOutDir = context.outDir
       },
+      cssInjections,
     },
 
     // The Panda config is loaded here, before rolldown reads the plugin's hooks, so the
@@ -838,13 +865,18 @@ export function pandacssPlugin(options: Options = {}): PandacssPlugin {
         return undefined
       const {format} = outputOptions
       if (format !== 'es' && format !== 'cjs') return undefined
-      if (!chunkHasStyles(chunk, meta.chunks, pandaModules)) return undefined
+      const styles = findStyledModule(chunk, meta.chunks, pandaModules)
+      if (!styles) return undefined
 
-      const specifier = JSON.stringify(
-        exportsCss
-          ? `${resolvePackageName(chunk.facadeModuleId)}/${fileName}`
-          : relativeImportPath(chunk.fileName, fileName),
-      )
+      const importPath = exportsCss
+        ? `${resolvePackageName(chunk.facadeModuleId)}/${fileName}`
+        : relativeImportPath(chunk.fileName, fileName)
+      cssInjections.set(path.resolve(outputOptions.dir ?? '', chunk.fileName), {
+        plugin: 'pandacss',
+        specifier: importPath,
+        ...styles,
+      })
+      const specifier = JSON.stringify(importPath)
       // After the hashbang and the directive prologue (`"use strict"`, `"use client"`, …):
       // a statement before them would end the prologue, turning strict mode off in CJS output
       // and hiding the directives from the tools that read them
@@ -1507,23 +1539,25 @@ function normalizeFileName(fileName: string): string {
 }
 
 /**
- * Whether a chunk (or any chunk it imports, transitively) contains a module with Panda styles.
+ * A module with Panda styles in the chunk or any chunk it imports (transitively), with the chunks
+ * leading to it — `undefined` when there is none.
  */
-function chunkHasStyles(
+function findStyledModule(
   chunk: Rolldown.RenderedChunk,
   chunks: Record<string, Rolldown.RenderedChunk>,
   styledModules: ReadonlySet<string>,
-): boolean {
+): {chunks: string[]; moduleId: string} | undefined {
   const seen = new Set<string>()
-  const queue: Rolldown.RenderedChunk[] = [chunk]
+  const queue: {chunk: Rolldown.RenderedChunk; path: string[]}[] = [{chunk, path: [chunk.fileName]}]
   for (let current = queue.pop(); current; current = queue.pop()) {
-    if (seen.has(current.fileName)) continue
-    seen.add(current.fileName)
-    if (current.moduleIds.some((id) => styledModules.has(id))) return true
-    for (const imported of [...current.imports, ...current.dynamicImports]) {
+    if (seen.has(current.chunk.fileName)) continue
+    seen.add(current.chunk.fileName)
+    const moduleId = current.chunk.moduleIds.find((id) => styledModules.has(id))
+    if (moduleId !== undefined) return {chunks: current.path, moduleId}
+    for (const imported of [...current.chunk.imports, ...current.chunk.dynamicImports]) {
       const importedChunk = chunks[imported]
-      if (importedChunk) queue.push(importedChunk)
+      if (importedChunk) queue.push({chunk: importedChunk, path: [...current.path, imported]})
     }
   }
-  return false
+  return undefined
 }
