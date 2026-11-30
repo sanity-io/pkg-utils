@@ -15,6 +15,7 @@ import {
 import type {CssExportsOptions} from './cssExportsOptions.ts'
 import {collectSideEffects, writePackageSideEffects, type SideEffectReason} from './sideEffects.ts'
 import {debugSideEffects, reportSideEffects, sideEffectsDebugPlugin} from './sideEffectsDebug.ts'
+import {sourceSideEffectsPlugin} from './sourceSideEffects.ts'
 import type {PackageTsdocOptions} from './tsdoc/types.ts'
 
 export type {
@@ -521,6 +522,12 @@ export interface PackageOptions extends Pick<
    * for packages that need a hand-maintained allowlist beyond what the CSS pipelines produce
    * (e.g. entry points whose only job is a polyfill side effect).
    *
+   * Either way the field describes the published files only. Rolldown would also apply it to
+   * the package's own sources (it reads the nearest `package.json#sideEffects` for every
+   * module it bundles), so the field one build writes would change the output of the next;
+   * this config bundles the sources as if the field were absent instead, and an explicit
+   * `treeshake.moduleSideEffects` still decides for every module.
+   *
    * Skipped when `outDir` is outside the package directory (e.g. a test that calls `build()`
    * with a temporary `outDir`), since those files are never published.
    *
@@ -715,7 +722,12 @@ async function resolvePackageConfig(
   // `outputOptions` is left to tsdown's defaults - notably chunk filenames keep tsdown's hashed
   // default (unless userland sets `hash`), which prevents chunk/entry filename collisions
   // (https://github.com/sanity-io/ui/issues/2262).
-  const plugins: Rolldown.Plugin[] = []
+  const plugins: Rolldown.Plugin[] = [
+    // The package's own `package.json#sideEffects` (which this config writes from the output,
+    // see `createBuildDoneHooks`) must not change how its sources bundle, or the build after
+    // the one that wrote the field produces different output.
+    sourceSideEffectsPlugin({cwd: cwd ?? process.cwd()}),
+  ]
   if (reactCompiler !== false) {
     // Lazy loaded so the toolchain is only paid for when enabled. The compiler package itself
     // (`oxc-transform-react` / `babel-plugin-react-compiler`, per `transform`) resolves from

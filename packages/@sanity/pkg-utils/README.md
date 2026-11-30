@@ -310,7 +310,9 @@ pipeline automatically; set [`css`](#css) explicitly to customize it.
 Leave `package.json#sideEffects` alone: the build rewrites it from the emitted CSS and the JS
 entries that import it (or sets `sideEffects: false` when nothing is side-effectful). Opt out
 with `sideEffects: false` in `package.config.ts` when a package needs a hand-maintained
-allowlist.
+allowlist. Either way the field describes the published files only: the package's own sources
+are bundled as if it were absent, so the field a build writes never changes the next build's
+output.
 
 ## Migrating to v14
 
