@@ -1,5 +1,23 @@
 # @sanity/tsdown-config
 
+## 0.35.0
+
+### Minor Changes
+
+- [#3850](https://github.com/sanity-io/pkg-utils/pull/3850) [`02e0984`](https://github.com/sanity-io/pkg-utils/commit/02e0984e00238084ff5d9275f71b978d3ee614fd) Thanks [@stipsan](https://github.com/stipsan)! - feat: experimental `experimental: {hoistCssImportsToEntry: true}` option
+
+  CSS imports that Rolldown leaves in content-hashed chunks (such as
+  `import "@portabletext/plugin-table/ui/styles.css"`) move into the entry chunks that can load them,
+  so those chunks stop being side-effectful and drop out of the generated `package.json#sideEffects`.
+  The source keeps each CSS import next to its component; only the ESM output changes. Type-only
+  imports don't count, a lazy chunk's CSS loads with the entries that can `import()` it, and hoisted
+  imports go after the CSS imports an entry already has, such as `bundle.css`.
+  `DEBUG=sanity:side-effects` reports where each import was hoisted from.
+
+### Patch Changes
+
+- [#3851](https://github.com/sanity-io/pkg-utils/pull/3851) [`47a2f46`](https://github.com/sanity-io/pkg-utils/commit/47a2f465dfdb3176380b23e8a1e2da8f5fba1869) Thanks [@stipsan](https://github.com/stipsan)! - fix: write the generated `sideEffects` list in code point order, the order oxfmt sorts `package.json` arrays in, instead of `localeCompare`, whose result depends on the machine's locale
+
 ## 0.34.2
 
 ### Patch Changes
