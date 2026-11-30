@@ -1,4 +1,4 @@
-import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises'
+import {mkdir, mkdtemp, readdir, readFile, rm, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -10,6 +10,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const cssModulesFixture = path.resolve(__dirname, 'fixtures/css-modules-library')
 const react19Fixture = path.resolve(__dirname, 'fixtures/react-19-library')
 const pandaFixture = path.resolve(__dirname, 'fixtures/panda-library')
+const pandaUsageFixture = path.resolve(__dirname, 'fixtures/panda-usage-library')
+const chunkCssFixture = path.resolve(__dirname, 'fixtures/chunk-css-library')
 
 const tempDirs: string[] = []
 
@@ -173,6 +175,49 @@ describe('collectSideEffects', () => {
   })
 })
 
+function facts(isEntry: boolean, sideEffectOnlyCssModules: string[] = []) {
+  return {isEntry, sideEffectOnlyCssModules}
+}
+
+describe('collectSideEffects for chunks that are not entries', () => {
+  test('lists one only when a bundler could skip it while its CSS is still needed', async () => {
+    const cwd = await tempDir()
+    const dist = path.join(cwd, 'dist')
+    await mkdir(dist)
+    const files: Record<string, string> = {
+      'entry.js': 'import "pkg/style.css";\nimport "./bare.js";\nexport { t } from "./used.js";\n',
+      'used.js': 'import "dep/a.css";\nexport const t = 1;\n',
+      'bare.js': 'import "dep/b.css";\n',
+      'side-effect-only.js': 'import "dep/c.css";\nexport const u = 1;\n',
+      'unknown.js': 'import "dep/d.css";\nexport const v = 1;\n',
+    }
+    for (const [file, code] of Object.entries(files)) {
+      await writeFile(path.join(dist, file), code)
+    }
+    const unlisted = new Map<string, {specifiers: string[]}>()
+    expect(
+      collectSideEffects({
+        cwd,
+        outDir: 'dist',
+        chunkFacts: new Map([
+          [path.join(dist, 'entry.js'), facts(true)],
+          [path.join(dist, 'used.js'), facts(false)],
+          [path.join(dist, 'bare.js'), facts(false)],
+          [path.join(dist, 'side-effect-only.js'), facts(false, ['/src/global.ts'])],
+        ]),
+        unlisted,
+      }),
+    ).toEqual([
+      './dist/bare.js',
+      './dist/entry.js',
+      './dist/side-effect-only.js',
+      // Without facts, a file is listed like an entry
+      './dist/unknown.js',
+    ])
+    expect([...unlisted]).toEqual([['./dist/used.js', {specifiers: ['dep/a.css']}]])
+  })
+})
+
 describe('writePackageSideEffects', () => {
   test('rewrites sideEffects and preserves indentation', async () => {
     const cwd = await tempDir()
@@ -216,6 +261,32 @@ describe('sideEffects after fixture builds', () => {
   test('panda-library package.json lists CSS and both format entries', async () => {
     const pkg = JSON.parse(await readFile(path.join(pandaFixture, 'package.json'), 'utf8'))
     expect(pkg.sideEffects).toEqual(['./dist/bundle.css', './dist/index.cjs', './dist/index.js'])
+  })
+
+  test('panda-usage-library lists only the entry whose code uses the stylesheet', async () => {
+    const pkg = JSON.parse(await readFile(path.join(pandaUsageFixture, 'package.json'), 'utf8'))
+    expect(pkg.sideEffects).toEqual(['./dist/bundle.css', './dist/styled.js'])
+    expect(await readFile(path.join(pandaUsageFixture, 'dist/sizeonly.js'), 'utf8')).not.toContain(
+      'bundle.css',
+    )
+    expect(await readFile(path.join(pandaUsageFixture, 'dist/styled.js'), 'utf8')).toContain(
+      'import "@fixtures/panda-usage-library/bundle.css";',
+    )
+  })
+
+  test('chunk-css-library lists only the chunk imported without bindings', async () => {
+    const pkg = JSON.parse(await readFile(path.join(chunkCssFixture, 'package.json'), 'utf8'))
+    expect(pkg.sideEffects).toEqual([expect.stringMatching(/^\.\/dist\/global-[\w-]+\.js$/)])
+    const dist = path.join(chunkCssFixture, 'dist')
+    const chunks = await readdir(dist)
+    // The shared and the lazy chunk keep their CSS imports, without being listed
+    for (const prefix of ['table-', 'lazy-']) {
+      const chunk = chunks.find((file) => file.startsWith(prefix) && file.endsWith('.js'))
+      if (!chunk) expect.unreachable(`expected a ${prefix}*.js chunk`)
+      expect(await readFile(path.join(dist, chunk), 'utf8')).toContain(
+        'import "dummy-side-effects/styles.css";',
+      )
+    }
   })
 
   test('building into an outDir outside the package leaves package.json untouched', async () => {

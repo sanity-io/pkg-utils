@@ -14,7 +14,13 @@ import {
 } from 'tsdown'
 import type {CssExportsOptions} from './cssExportsOptions.ts'
 import {cssHoistPlugin} from './cssHoistPlugin.ts'
-import {collectSideEffects, writePackageSideEffects, type SideEffectReason} from './sideEffects.ts'
+import {
+  collectSideEffects,
+  recordedChunkFacts,
+  sideEffectsChunksPlugin,
+  writePackageSideEffects,
+  type SideEffectReason,
+} from './sideEffects.ts'
 import {debugSideEffects, reportSideEffects, sideEffectsDebugPlugin} from './sideEffectsDebug.ts'
 import {sourceSideEffectsPlugin} from './sourceSideEffects.ts'
 import type {PackageTsdocOptions} from './tsdoc/types.ts'
@@ -962,11 +968,11 @@ async function resolvePackageConfig(
     css = {...css, inject: false}
   }
 
-  // Before the side-effects debug plugin, so that it sees the hoisted layout
+  // Before the side-effects plugins, so they see the hoisted layout
   if (options.experimental?.hoistCssImportsToEntry) {
     plugins.push(cssHoistPlugin())
   }
-
+  if (sideEffects) plugins.push(sideEffectsChunksPlugin())
   if (sideEffects && debugSideEffects.enabled) plugins.push(sideEffectsDebugPlugin())
 
   if (bundleAnalyzer !== false) {
@@ -1250,14 +1256,19 @@ function createBuildDoneHooks(options: {
         }
 
         const reasons = debugSideEffects.enabled ? new Map<string, SideEffectReason>() : undefined
+        const unlisted = debugSideEffects.enabled
+          ? new Map<string, {specifiers: string[]}>()
+          : undefined
         const sideEffects = collectSideEffects({
           cwd: packageRoot,
           outDir: resolved.outDir,
           chunks,
+          chunkFacts: recordedChunkFacts(),
           reasons,
+          unlisted,
         })
-        if (reasons) {
-          reportSideEffects({packageJsonPath, packageName: resolved.pkg?.name, reasons})
+        if (reasons && unlisted) {
+          reportSideEffects({packageJsonPath, packageName: resolved.pkg?.name, reasons, unlisted})
         }
         const changed = writePackageSideEffects({packageJsonPath, sideEffects})
         if (changed) {

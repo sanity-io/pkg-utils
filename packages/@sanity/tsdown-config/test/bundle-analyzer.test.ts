@@ -12,6 +12,8 @@ const BUNDLE_ANALYZER_PLUGIN = 'builtin:bundle-analyzer'
 
 /** Always registered: keeps `package.json#sideEffects` from applying to the package's own sources. */
 const SOURCE_SIDE_EFFECTS = 'sanity:source-side-effects'
+/** Registered unless `sideEffects: false`: records the chunk facts the field is derived from. */
+const SIDE_EFFECTS = 'sanity:side-effects'
 
 function getPlugins(config: UserConfig) {
   const {plugins} = config
@@ -32,9 +34,10 @@ function getBundleAnalyzerOptions(config: UserConfig) {
 
 describe('bundleAnalyzer option', () => {
   test('is disabled by default', async () => {
-    expect(getPluginNames(await defineConfig())).toEqual([SOURCE_SIDE_EFFECTS])
+    expect(getPluginNames(await defineConfig())).toEqual([SOURCE_SIDE_EFFECTS, SIDE_EFFECTS])
     expect(getPluginNames(await defineConfig({bundleAnalyzer: false}))).toEqual([
       SOURCE_SIDE_EFFECTS,
+      SIDE_EFFECTS,
     ])
   })
 
@@ -43,6 +46,7 @@ describe('bundleAnalyzer option', () => {
     // matches the LLM-friendly report Sanity library builds want
     expect(getPluginNames(await defineConfig({bundleAnalyzer: true}))).toEqual([
       SOURCE_SIDE_EFFECTS,
+      SIDE_EFFECTS,
       BUNDLE_ANALYZER_PLUGIN,
     ])
     expect(getBundleAnalyzerOptions(await defineConfig({bundleAnalyzer: true}))).toEqual({
@@ -82,9 +86,10 @@ describe('bundleAnalyzer option', () => {
     expect(getPluginNames(compiled)).toEqual([
       SOURCE_SIDE_EFFECTS,
       'vite:react-compiler',
+      SIDE_EFFECTS,
       BUNDLE_ANALYZER_PLUGIN,
     ])
-    expect(getPluginNames(reactServer)).toEqual([SOURCE_SIDE_EFFECTS])
+    expect(getPluginNames(reactServer)).toEqual([SOURCE_SIDE_EFFECTS, SIDE_EFFECTS])
   })
 })
 

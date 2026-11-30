@@ -10,6 +10,8 @@ const fixtureDir = path.resolve(__dirname, 'fixtures/react-server-library')
 
 /** Always registered: keeps `package.json#sideEffects` from applying to the package's own sources. */
 const SOURCE_SIDE_EFFECTS = 'sanity:source-side-effects'
+/** Registered unless `sideEffects: false`: records the chunk facts the field is derived from. */
+const SIDE_EFFECTS = 'sanity:side-effects'
 
 function getPluginNames(config: UserConfig) {
   const {plugins} = config
@@ -90,7 +92,11 @@ describe('reactCompiler.reactServer option', () => {
       await defineConfig({reactCompiler: {target: '19', reactServer: false}}),
     ]) {
       expect(Array.isArray(config)).toBe(false)
-      expect(getPluginNames(config)).toEqual([SOURCE_SIDE_EFFECTS, 'vite:react-compiler'])
+      expect(getPluginNames(config)).toEqual([
+        SOURCE_SIDE_EFFECTS,
+        'vite:react-compiler',
+        SIDE_EFFECTS,
+      ])
       expect(config.exports).not.toHaveProperty('customExports')
       expect(config.outExtensions).toBeUndefined()
     }
@@ -126,7 +132,11 @@ describe('reactCompiler.reactServer option', () => {
 
     // The compiled variant is the classic single build: the React Compiler applied, and it
     // owns `dts`, `exports` generation and `publint`
-    expect(getPluginNames(compiled)).toEqual([SOURCE_SIDE_EFFECTS, 'vite:react-compiler'])
+    expect(getPluginNames(compiled)).toEqual([
+      SOURCE_SIDE_EFFECTS,
+      'vite:react-compiler',
+      SIDE_EFFECTS,
+    ])
     expect(compiled.publint).toBe(true)
     expect(compiled.exports).toMatchObject({enabled: true, devExports: true})
 
@@ -135,7 +145,7 @@ describe('reactCompiler.reactServer option', () => {
     // variant's `clean` covers the run - tsdown cleans once, before either variant emits),
     // and stays out of `exports` generation, `publint`, and `tsdoc`. It still registers the
     // `sideEffects` rewrite (idempotent with the compiled variant after the per-package barrier).
-    expect(getPluginNames(reactServer)).toEqual([SOURCE_SIDE_EFFECTS])
+    expect(getPluginNames(reactServer)).toEqual([SOURCE_SIDE_EFFECTS, SIDE_EFFECTS])
     expect(reactServer.dts).toBe(false)
     expect(reactServer.clean).toBe(false)
     expect(reactServer.exports).toBe(false)
@@ -150,8 +160,12 @@ describe('reactCompiler.reactServer option', () => {
 
     // Only the compiled variant runs the opt-in babel implementation; the react-server
     // variant stays uncompiled either way (rolldown lowers its TypeScript/JSX)
-    expect(getPluginNames(compiled)).toEqual([SOURCE_SIDE_EFFECTS, '@rolldown/plugin-babel'])
-    expect(getPluginNames(reactServer)).toEqual([SOURCE_SIDE_EFFECTS])
+    expect(getPluginNames(compiled)).toEqual([
+      SOURCE_SIDE_EFFECTS,
+      '@rolldown/plugin-babel',
+      SIDE_EFFECTS,
+    ])
+    expect(getPluginNames(reactServer)).toEqual([SOURCE_SIDE_EFFECTS, SIDE_EFFECTS])
   })
 
   test('tsdoc hook is only on the compiled variant when enabled', async () => {

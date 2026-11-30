@@ -1,0 +1,4 @@
+// oxlint-disable-next-line no-unassigned-import
+import 'dummy-side-effects/styles.css'
+
+export const level = 1

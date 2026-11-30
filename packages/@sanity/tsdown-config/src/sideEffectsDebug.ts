@@ -190,6 +190,7 @@ export function reportSideEffects(options: {
   packageJsonPath: string
   packageName: string | undefined
   reasons: ReadonlyMap<string, SideEffectReason>
+  unlisted: ReadonlyMap<string, {specifiers: string[]}>
 }): void {
   const report = formatSideEffectsReport(options)
   if (lastReports.get(options.packageJsonPath) === report) return
@@ -201,8 +202,9 @@ function formatSideEffectsReport(options: {
   packageJsonPath: string
   packageName: string | undefined
   reasons: ReadonlyMap<string, SideEffectReason>
+  unlisted: ReadonlyMap<string, {specifiers: string[]}>
 }): string {
-  const {packageJsonPath, packageName, reasons} = options
+  const {packageJsonPath, packageName, reasons, unlisted} = options
   const packageRoot = path.dirname(packageJsonPath)
   const display = (id: string): string => displayModuleId(id, packageRoot)
   const formatChain = (chain: ModuleChain): string =>
@@ -230,47 +232,35 @@ function formatSideEffectsReport(options: {
         if (chunk?.chain.length) lines.push(`      ${formatChain(chunk.chain)}`)
         break
       case 'css-import':
-        for (const specifier of reason.specifiers) {
-          const injections = chunk?.injections.filter(
-            ({injection}) => injection.specifier === specifier,
-          )
-          if (injections?.length) {
-            for (const {injection, chain} of injections) {
-              lines.push(
-                `    reason: imports "${specifier}", injected by ${injection.plugin}: the entry chunk reaches a module with styles${injection.chunks.length > 1 ? ` through ${injection.chunks.join(' -> ')}` : ''}`,
-              )
-              lines.push(`      ${formatChain(chain)}`)
-            }
-            continue
-          }
-          const hoist = chunk?.hoists.find((entry) => entry.specifier === specifier)
-          if (hoist) {
-            lines.push(`    reason: imports "${specifier}", ${describeHoist(hoist)}`)
-            continue
-          }
-          if (!chunk) {
-            lines.push(`    reason: imports "${specifier}"`)
-            lines.push('      (no module info: the file was not emitted by this build)')
-            continue
-          }
-          const matching = chunk.cssImports.filter(({id}) => cssImportMatches(id, specifier))
-          if (matching.length === 0) {
-            lines.push(
-              `    reason: imports "${specifier}", added by a plugin that does not report why (no module in the chunk imports it)`,
-            )
-            continue
-          }
-          const kept = chunk.kept.find((entry) => entry.specifier === specifier)
+        if (reason.importedBareBy) {
           lines.push(
-            kept
-              ? `    reason: imports "${specifier}", kept from the source: ${kept.plugin} leaves it in place, since moving it would change the order the stylesheets of ${kept.entry} run in`
-              : `    reason: imports "${specifier}", kept from the source`,
+            `    reason: imported without bindings by ${reason.importedBareBy.join(', ')}, so a bundler could drop it`,
           )
-          for (const {chain} of matching) lines.push(`      ${formatChain(chain)}`)
+        }
+        if (reason.sideEffectOnlyCssModules) {
+          lines.push(
+            `    reason: holds the CSS import of ${reason.sideEffectOnlyCssModules.map(display).join(', ')}, which renders no exports, so no code a consumer uses brings it along`,
+          )
+        }
+        for (const specifier of reason.specifiers) {
+          lines.push(...explainCssImport(chunk, specifier, formatChain))
         }
         break
       default:
         reason satisfies never
+    }
+  }
+  const skipped = [...unlisted].toSorted(([a], [b]) => a.localeCompare(b))
+  if (skipped.length > 0) {
+    lines.push(
+      `not listed, though they import CSS: ${skipped.length} file${skipped.length === 1 ? '' : 's'} (chunks only imported for their exports, which bring their CSS imports along)`,
+    )
+    for (const [file, {specifiers}] of skipped) {
+      lines.push(`  ${file}`)
+      const chunk = provenance.get(path.resolve(packageRoot, file))
+      for (const specifier of specifiers) {
+        lines.push(...explainCssImport(chunk, specifier, formatChain))
+      }
     }
   }
   return lines.join('\n')
@@ -293,6 +283,42 @@ function describeHoist(hoist: CssHoist): string {
     default:
       return hoist.alsoKept satisfies never
   }
+}
+
+/** Where one CSS import of an output file comes from. */
+function explainCssImport(
+  chunk: ChunkProvenance | undefined,
+  specifier: string,
+  formatChain: (chain: ModuleChain) => string,
+): string[] {
+  const injections = chunk?.injections.filter(({injection}) => injection.specifier === specifier)
+  if (injections?.length) {
+    return injections.flatMap(({injection, chain}) => [
+      `    reason: imports "${specifier}", injected by ${injection.plugin}: the entry chunk reaches a module that uses the styles${injection.chunks.length > 1 ? ` through ${injection.chunks.join(' -> ')}` : ''}`,
+      `      ${formatChain(chain)}`,
+    ])
+  }
+  const hoist = chunk?.hoists.find((entry) => entry.specifier === specifier)
+  if (hoist) return [`    reason: imports "${specifier}", ${describeHoist(hoist)}`]
+  if (!chunk) {
+    return [
+      `    reason: imports "${specifier}"`,
+      '      (no module info: the file was not emitted by this build)',
+    ]
+  }
+  const matching = chunk.cssImports.filter(({id}) => cssImportMatches(id, specifier))
+  if (matching.length === 0) {
+    return [
+      `    reason: imports "${specifier}", added by a plugin that does not report why (no module in the chunk imports it)`,
+    ]
+  }
+  const kept = chunk.kept.find((entry) => entry.specifier === specifier)
+  return [
+    kept
+      ? `    reason: imports "${specifier}", kept from the source: ${kept.plugin} leaves it in place, since moving it would change the order the stylesheets of ${kept.entry} run in`
+      : `    reason: imports "${specifier}", kept from the source`,
+    ...matching.map(({chain}) => `      ${formatChain(chain)}`),
+  ]
 }
 
 /** Whether a module's resolved CSS import id is what the emitted code imports as `specifier`. */

@@ -1184,6 +1184,12 @@ snapshots:
 
 		"packages/@sanity/tsdown-config/test/fixtures/bundle-analyzer-library": {},
 
+		"packages/@sanity/tsdown-config/test/fixtures/chunk-css-library": {
+			"dependencies": {
+				"dummy-side-effects": "workspace:*",
+			},
+		},
+
 		"packages/@sanity/tsdown-config/test/fixtures/circular-dependency-library": {},
 
 		"packages/@sanity/tsdown-config/test/fixtures/css-modules-library": {
@@ -1248,6 +1254,12 @@ snapshots:
 		},
 
 		"packages/@sanity/tsdown-config/test/fixtures/panda-runtime-library": {
+			"devDependencies": {
+				"@pandacss/dev": "catalog:",
+			},
+		},
+
+		"packages/@sanity/tsdown-config/test/fixtures/panda-usage-library": {
 			"devDependencies": {
 				"@pandacss/dev": "catalog:",
 			},

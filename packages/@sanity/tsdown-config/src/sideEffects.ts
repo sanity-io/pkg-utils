@@ -1,7 +1,7 @@
 import {readdirSync, readFileSync, statSync, writeFileSync} from 'node:fs'
 import path from 'node:path'
 import {isDeepStrictEqual} from 'node:util'
-import type {RolldownChunk} from 'tsdown'
+import type {Rolldown, RolldownChunk, TsdownPlugin} from 'tsdown'
 
 /** Matches a trailing newline so rewritten `package.json` files keep one when they had one. */
 const RE_TRAILING_NEWLINE = /\n$/
@@ -34,6 +34,69 @@ const RE_CSS_IMPORT = /(?:^|[;\n])\s*import\s*["']([^"']+\.css(?:[?#][^"']*)?)["
  * dynamic `require(${specifier})` helpers in library code do not produce.
  */
 const RE_CSS_REQUIRE = /(?:^|[;,\n])\s*require\s*\(\s*["']([^"']+\.css(?:[?#][^"']*)?)["']\s*\)/gm
+/**
+ * Matches a binding-less import of a relative JS file in emitted ESM (`import "./chunk.js"`),
+ * which Rolldown emits when a chunk needs another one for its side effects only.
+ */
+const RE_BARE_JS_IMPORT = /(?:^|[;\n])\s*import\s*["'](\.\.?\/[^"']+\.[cm]?js)["']/gm
+/** The CJS counterpart of {@link RE_BARE_JS_IMPORT}: a `require("./chunk.cjs")` statement. */
+const RE_BARE_JS_REQUIRE =
+  /(?:^|[;,\n])\s*require\s*\(\s*["'](\.\.?\/[^"']+\.[cm]?js)["']\s*\)\s*[;,\n]/gm
+
+/** Matches CSS module ids, with or without a query or hash. */
+const RE_CSS_ID = /\.css(?:[?#]|$)/
+
+/** What {@link collectSideEffects} needs to know about an emitted chunk beyond its code. */
+export interface ChunkSideEffectFacts {
+  isEntry: boolean
+  /**
+   * The modules of the chunk that import a stylesheet no chunk bundles while rendering no
+   * exports: a module imported only for its side effects, whose CSS doesn't come along with
+   * code a consumer uses.
+   */
+  sideEffectOnlyCssModules: string[]
+}
+
+/**
+ * Keyed by absolute output path. Module-level so a host running several builds into one
+ * `outDir` in one process (the `@sanity/pkg-utils` waterfall) knows the files an earlier build
+ * emitted.
+ */
+const chunkFacts = new Map<string, ChunkSideEffectFacts>()
+
+/** The facts {@link sideEffectsChunksPlugin} recorded, for {@link collectSideEffects}. */
+export function recordedChunkFacts(): ReadonlyMap<string, ChunkSideEffectFacts> {
+  return chunkFacts
+}
+
+/** Records the {@link ChunkSideEffectFacts} of every chunk a build emits. */
+export function sideEffectsChunksPlugin(): TsdownPlugin {
+  return {
+    name: 'sanity:side-effects',
+    generateBundle: {
+      order: 'post',
+      handler(outputOptions, bundle) {
+        const chunks = Object.values(bundle).filter(
+          (output): output is Rolldown.OutputChunk =>
+            output.type === 'chunk' && !output.name.endsWith('.d') && !RE_DTS.test(output.fileName),
+        )
+        const bundled = new Set(chunks.flatMap((chunk) => chunk.moduleIds))
+        for (const chunk of chunks) {
+          const sideEffectOnlyCssModules = chunk.moduleIds.filter((id) => {
+            const importsCss = this.getModuleInfo(id)?.importedIds.some(
+              (imported) => RE_CSS_ID.test(imported) && !bundled.has(imported),
+            )
+            return importsCss && !chunk.modules[id]?.renderedExports.length
+          })
+          chunkFacts.set(path.resolve(outputOptions.dir ?? '', chunk.fileName), {
+            isEntry: chunk.isEntry,
+            sideEffectOnlyCssModules,
+          })
+        }
+      },
+    },
+  }
+}
 
 /**
  * The `package.json#sideEffects` value derived from a build: `false` when nothing is
@@ -43,11 +106,32 @@ export type PackageSideEffects = false | string[]
 
 /** Why {@link collectSideEffects} listed a file. */
 export type SideEffectReason =
-  {kind: 'css-asset'} | {kind: 'css-js-chunk'} | {kind: 'css-import'; specifiers: string[]}
+  | {kind: 'css-asset'}
+  | {kind: 'css-js-chunk'}
+  | {
+      kind: 'css-import'
+      specifiers: string[]
+      /** For a chunk that isn't an entry: the files importing it without bindings. */
+      importedBareBy?: string[]
+      /** For a chunk that isn't an entry: {@link ChunkSideEffectFacts.sideEffectOnlyCssModules}. */
+      sideEffectOnlyCssModules?: string[]
+    }
 
 /**
  * Collects the side-effectful outputs of a build: CSS assets, vanilla-extract-style `.css.js`
- * chunks, and every JS file whose emitted code imports a stylesheet. Paths are package-relative
+ * chunks, and the JS files whose emitted code imports a stylesheet and that a consumer's bundler
+ * could skip while the stylesheet is still needed:
+ *
+ * - entry chunks: a bundler skips a side-effect-free entry that only re-exports, linking the
+ *   consumer straight to the chunk defining the export, so the entry's CSS import would be lost
+ * - chunks another output file imports without bindings (`import "./chunk.js"`), which a
+ *   bundler drops when the chunk is side-effect-free
+ * - chunks holding a CSS import of a module that renders no exports: nothing a consumer uses
+ *   brings that CSS along
+ *
+ * Any other chunk is only ever imported for the code of the modules importing its CSS: a bundler
+ * includes it, and its CSS imports, whenever that code runs. A file without
+ * {@link ChunkSideEffectFacts} (in `chunkFacts`) is listed like an entry. Paths are package-relative
  * with a leading `./` (e.g. `./dist/style.css`), matching the hand-maintained allowlists in
  * sanity-io/sanity#16494.
  *
@@ -55,15 +139,18 @@ export type SideEffectReason =
  * waterfall see every file that exists when `build:done` runs. Falls back to the hook's
  * `chunks` when `outDir` is missing or unreadable.
  *
- * When `reasons` is passed, it receives why each listed path was listed.
+ * When `reasons` is passed, it receives why each listed path was listed, and `unlisted` the CSS
+ * imports of the chunks left out.
  */
 export function collectSideEffects(options: {
   cwd: string
   outDir: string
   chunks?: readonly RolldownChunk[]
+  chunkFacts?: ReadonlyMap<string, ChunkSideEffectFacts>
   reasons?: Map<string, SideEffectReason>
+  unlisted?: Map<string, {specifiers: string[]}>
 }): PackageSideEffects {
-  const {cwd, reasons} = options
+  const {cwd, reasons, unlisted} = options
   const outDir = path.resolve(cwd, options.outDir)
   const files = listOutputFiles(outDir)
   const relativeFiles =
@@ -74,6 +161,8 @@ export function collectSideEffects(options: {
         )
 
   const sideEffects = new Set<string>()
+  const jsFiles: {normalized: string; code: string}[] = []
+  const bareImporters = new Map<string, string[]>()
 
   for (const relativePath of relativeFiles) {
     const normalized = normalizePackagePath(relativePath)
@@ -106,6 +195,20 @@ export function collectSideEffects(options: {
       if (!chunk || chunk.type !== 'chunk' || typeof chunk.code !== 'string') continue
       code = chunk.code
     }
+    jsFiles.push({normalized, code})
+    for (const [, specifier] of [
+      ...code.matchAll(RE_BARE_JS_IMPORT),
+      ...code.matchAll(RE_BARE_JS_REQUIRE),
+    ]) {
+      if (specifier === undefined) continue
+      const imported = normalizePackagePath(
+        path.posix.join(path.posix.dirname(normalized), specifier),
+      )
+      bareImporters.set(imported, [...(bareImporters.get(imported) ?? []), normalized])
+    }
+  }
+
+  for (const {normalized, code} of jsFiles) {
     const specifiers = new Set<string>()
     for (const [, specifier] of [
       ...code.matchAll(RE_CSS_IMPORT),
@@ -113,10 +216,22 @@ export function collectSideEffects(options: {
     ]) {
       if (specifier !== undefined) specifiers.add(specifier)
     }
-    if (specifiers.size > 0) {
-      sideEffects.add(normalized)
-      reasons?.set(normalized, {kind: 'css-import', specifiers: [...specifiers]})
+    if (specifiers.size === 0) continue
+    const facts = options.chunkFacts?.get(path.resolve(cwd, normalized))
+    const importedBareBy = bareImporters.get(normalized)
+    const sideEffectOnlyCssModules = facts?.sideEffectOnlyCssModules.length
+      ? facts.sideEffectOnlyCssModules
+      : undefined
+    if (facts && !facts.isEntry && !importedBareBy && !sideEffectOnlyCssModules) {
+      unlisted?.set(normalized, {specifiers: [...specifiers]})
+      continue
     }
+    sideEffects.add(normalized)
+    reasons?.set(normalized, {
+      kind: 'css-import',
+      specifiers: [...specifiers],
+      ...(facts && !facts.isEntry ? {importedBareBy, sideEffectOnlyCssModules} : {}),
+    })
   }
 
   if (sideEffects.size === 0) return false

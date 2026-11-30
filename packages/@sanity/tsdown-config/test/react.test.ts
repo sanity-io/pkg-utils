@@ -10,6 +10,8 @@ const fixtureDir = path.resolve(__dirname, 'fixtures/react-19-library')
 
 /** Always registered: keeps `package.json#sideEffects` from applying to the package's own sources. */
 const SOURCE_SIDE_EFFECTS = 'sanity:source-side-effects'
+/** Registered unless `sideEffects: false`: records the chunk facts the field is derived from. */
+const SIDE_EFFECTS = 'sanity:side-effects'
 
 function getPluginNames(config: UserConfig) {
   const {plugins} = config
@@ -21,9 +23,10 @@ function getPluginNames(config: UserConfig) {
 
 describe('reactCompiler option', () => {
   test('is disabled by default', async () => {
-    expect(getPluginNames(await defineConfig())).toEqual([SOURCE_SIDE_EFFECTS])
+    expect(getPluginNames(await defineConfig())).toEqual([SOURCE_SIDE_EFFECTS, SIDE_EFFECTS])
     expect(getPluginNames(await defineConfig({reactCompiler: false}))).toEqual([
       SOURCE_SIDE_EFFECTS,
+      SIDE_EFFECTS,
     ])
   })
 
@@ -31,24 +34,27 @@ describe('reactCompiler option', () => {
     expect(getPluginNames(await defineConfig({reactCompiler: true}))).toEqual([
       SOURCE_SIDE_EFFECTS,
       'vite:react-compiler',
+      SIDE_EFFECTS,
     ])
     expect(getPluginNames(await defineConfig({reactCompiler: {target: '19'}}))).toEqual([
       SOURCE_SIDE_EFFECTS,
       'vite:react-compiler',
+      SIDE_EFFECTS,
     ])
     expect(
       getPluginNames(await defineConfig({reactCompiler: {target: '19', transform: 'oxc'}})),
-    ).toEqual([SOURCE_SIDE_EFFECTS, 'vite:react-compiler'])
+    ).toEqual([SOURCE_SIDE_EFFECTS, 'vite:react-compiler', SIDE_EFFECTS])
   })
 
   test('adds the babel plugin with `transform: "babel"`', async () => {
     expect(getPluginNames(await defineConfig({reactCompiler: {transform: 'babel'}}))).toEqual([
       SOURCE_SIDE_EFFECTS,
       '@rolldown/plugin-babel',
+      SIDE_EFFECTS,
     ])
     expect(
       getPluginNames(await defineConfig({reactCompiler: {target: '19', transform: 'babel'}})),
-    ).toEqual([SOURCE_SIDE_EFFECTS, '@rolldown/plugin-babel'])
+    ).toEqual([SOURCE_SIDE_EFFECTS, '@rolldown/plugin-babel', SIDE_EFFECTS])
   })
 })
 

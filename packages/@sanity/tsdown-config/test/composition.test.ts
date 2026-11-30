@@ -23,6 +23,7 @@ describe('programmatic composition via mergeConfig', () => {
     expect(pluginNames).toEqual([
       'sanity:source-side-effects',
       'sanity-css-node-compat',
+      'sanity:side-effects',
       'composition-marker',
     ])
   })
@@ -31,6 +32,7 @@ describe('programmatic composition via mergeConfig', () => {
     const composed = mergeConfig(await defineConfig(), {plugins: [marker]})
     expect(composed.plugins).toEqual([
       expect.objectContaining({name: 'sanity:source-side-effects'}),
+      expect.objectContaining({name: 'sanity:side-effects'}),
       marker,
     ])
   })
