@@ -73,8 +73,23 @@ export function sideEffectsDebugPlugin(): TsdownPlugin {
             output.type === 'chunk' && !output.name.endsWith('.d') && !RE_DTS.test(output.fileName),
         )
         const bundled = new Set(chunks.flatMap((chunk) => chunk.moduleIds))
+        const chunkOf = new Map(
+          chunks.flatMap((chunk) => chunk.moduleIds.map((id) => [id, chunk] as const)),
+        )
+        // The module graph keeps import edges that tree-shaking dropped from the output. An edge
+        // only survives if the importer's chunk is the imported module's chunk or imports it.
+        const edgeSurvives = (importer: string, imported: string): boolean => {
+          const from = chunkOf.get(importer)
+          const to = chunkOf.get(imported)
+          if (!from || !to) return false
+          return (
+            from === to ||
+            from.imports.includes(to.fileName) ||
+            from.dynamicImports.includes(to.fileName)
+          )
+        }
         const chain = (moduleId: string, target?: string) =>
-          importerChain(getModuleInfo, moduleId, target, bundled)
+          importerChain(getModuleInfo, moduleId, target, edgeSurvives)
         // `renderChunk` sees file names with hash placeholders
         const finalFileNames = new Map(
           chunks.map((chunk) => [chunk.preliminaryFileName, chunk.fileName]),
@@ -226,23 +241,17 @@ function displayModuleId(id: string, packageRoot: string): string {
 }
 
 /**
- * The shortest importer chain from `target` (or else any entry module) down to `moduleId`,
- * preferring chains through `bundled` modules: the module graph keeps edges that tree-shaking
- * dropped from the output. Just `moduleId` when no importer leads there.
+ * The shortest importer chain from `target` (or else any entry module) down to `moduleId`, over
+ * import edges that `edgeSurvives` in the output. Just `moduleId` when no such chain exists.
  */
 function importerChain(
   getModuleInfo: (id: string) => Rolldown.ModuleInfo | null,
   moduleId: string,
   target: string | undefined,
-  bundled: ReadonlySet<string>,
+  edgeSurvives: (importer: string, imported: string) => boolean,
 ): ModuleChain {
-  for (const [to, through] of [
-    [target, bundled],
-    [undefined, bundled],
-    [target, undefined],
-    [undefined, undefined],
-  ] as const) {
-    const chain = shortestImporterChain(getModuleInfo, moduleId, to, through)
+  for (const to of target === undefined ? [undefined] : [target, undefined]) {
+    const chain = shortestImporterChain(getModuleInfo, moduleId, to, edgeSurvives)
     if (chain) return chain
   }
   return [{id: moduleId, dynamic: false}]
@@ -252,7 +261,7 @@ function shortestImporterChain(
   getModuleInfo: (id: string) => Rolldown.ModuleInfo | null,
   moduleId: string,
   target: string | undefined,
-  through: ReadonlySet<string> | undefined,
+  edgeSurvives: (importer: string, imported: string) => boolean,
 ): ModuleChain | undefined {
   // Each module maps to the module it imports on the way down to `moduleId`
   const next = new Map<string, {id: string; dynamic: boolean} | null>([[moduleId, null]])
@@ -269,7 +278,7 @@ function shortestImporterChain(
       [info?.dynamicImporters ?? [], true],
     ] as const) {
       for (const importer of importers) {
-        if (next.has(importer) || (through && !through.has(importer))) continue
+        if (next.has(importer) || !edgeSurvives(importer, id)) continue
         next.set(importer, {id, dynamic})
         queue.push(importer)
       }

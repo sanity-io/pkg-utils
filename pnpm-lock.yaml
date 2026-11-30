@@ -1192,6 +1192,15 @@ snapshots:
 			},
 		},
 
+		"packages/@sanity/tsdown-config/test/fixtures/dropped-import-css-library": {
+			"dependencies": {
+				"dummy-side-effects": "workspace:*",
+			},
+			"devDependencies": {
+				"@tsdown/css": "catalog:",
+			},
+		},
+
 		"packages/@sanity/tsdown-config/test/fixtures/external-side-effect": {
 			"dependencies": {
 				"dummy-side-effects": "workspace:*",
