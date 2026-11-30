@@ -73,8 +73,15 @@ export function sideEffectsDebugPlugin(): TsdownPlugin {
             output.type === 'chunk' && !output.name.endsWith('.d') && !RE_DTS.test(output.fileName),
         )
         const bundled = new Set(chunks.flatMap((chunk) => chunk.moduleIds))
+        const chain = (moduleId: string, target?: string) =>
+          importerChain(getModuleInfo, moduleId, target, bundled)
+        // `renderChunk` sees file names with hash placeholders
+        const finalFileNames = new Map(
+          chunks.map((chunk) => [chunk.preliminaryFileName, chunk.fileName]),
+        )
         for (const chunk of chunks) {
           const file = path.resolve(outputOptions.dir ?? '', chunk.fileName)
+          const entryModule = (chunk.isEntry && chunk.facadeModuleId) || undefined
           const cssImports: ChunkProvenance['cssImports'] = []
           for (const id of chunk.moduleIds) {
             const info = getModuleInfo(id)
@@ -84,23 +91,26 @@ export function sideEffectsDebugPlugin(): TsdownPlugin {
               cssImports.push({
                 id: imported,
                 chain: [
-                  ...importerChain(getModuleInfo, id),
+                  ...chain(id, entryModule),
                   {id: imported, dynamic: info.dynamicallyImportedIds.includes(imported)},
                 ],
               })
             }
           }
           const injections = injectors.flatMap(({cssInjections}) => {
-            const injection = cssInjections.get(file)
+            const injection = cssInjections.get(
+              path.resolve(outputOptions.dir ?? '', chunk.preliminaryFileName),
+            )
             return injection
               ? [
                   {
-                    injection,
-                    chain: importerChain(
-                      getModuleInfo,
-                      injection.moduleId,
-                      chunk.facadeModuleId ?? undefined,
-                    ),
+                    injection: {
+                      ...injection,
+                      chunks: injection.chunks.map(
+                        (name) => finalFileNames.get(name) ?? `${name} (not emitted)`,
+                      ),
+                    },
+                    chain: chain(injection.moduleId, entryModule),
                   },
                 ]
               : []
@@ -110,7 +120,7 @@ export function sideEffectsDebugPlugin(): TsdownPlugin {
             isEntry: chunk.isEntry,
             cssImports,
             injections,
-            chain: ownModule === undefined ? [] : importerChain(getModuleInfo, ownModule),
+            chain: ownModule === undefined ? [] : chain(ownModule),
           })
         }
       },
@@ -179,15 +189,20 @@ function formatSideEffectsReport(options: {
             }
             continue
           }
-          lines.push(`    reason: imports "${specifier}", kept from the source`)
           if (!chunk) {
+            lines.push(`    reason: imports "${specifier}"`)
             lines.push('      (no module info: the file was not emitted by this build)')
             continue
           }
           const matching = chunk.cssImports.filter(({id}) => cssImportMatches(id, specifier))
-          for (const {chain} of matching.length > 0 ? matching : chunk.cssImports) {
-            lines.push(`      ${formatChain(chain)}`)
+          if (matching.length === 0) {
+            lines.push(
+              `    reason: imports "${specifier}", added by a plugin that does not report why (no module in the chunk imports it)`,
+            )
+            continue
           }
+          lines.push(`    reason: imports "${specifier}", kept from the source`)
+          for (const {chain} of matching) lines.push(`      ${formatChain(chain)}`)
         }
         break
       default:
@@ -211,14 +226,34 @@ function displayModuleId(id: string, packageRoot: string): string {
 }
 
 /**
- * The shortest importer chain from `target` (or else any entry module) down to `moduleId`, or
- * just `moduleId` when no importer leads there.
+ * The shortest importer chain from `target` (or else any entry module) down to `moduleId`,
+ * preferring chains through `bundled` modules: the module graph keeps edges that tree-shaking
+ * dropped from the output. Just `moduleId` when no importer leads there.
  */
 function importerChain(
   getModuleInfo: (id: string) => Rolldown.ModuleInfo | null,
   moduleId: string,
-  target?: string,
+  target: string | undefined,
+  bundled: ReadonlySet<string>,
 ): ModuleChain {
+  for (const [to, through] of [
+    [target, bundled],
+    [undefined, bundled],
+    [target, undefined],
+    [undefined, undefined],
+  ] as const) {
+    const chain = shortestImporterChain(getModuleInfo, moduleId, to, through)
+    if (chain) return chain
+  }
+  return [{id: moduleId, dynamic: false}]
+}
+
+function shortestImporterChain(
+  getModuleInfo: (id: string) => Rolldown.ModuleInfo | null,
+  moduleId: string,
+  target: string | undefined,
+  through: ReadonlySet<string> | undefined,
+): ModuleChain | undefined {
   // Each module maps to the module it imports on the way down to `moduleId`
   const next = new Map<string, {id: string; dynamic: boolean} | null>([[moduleId, null]])
   const queue = [moduleId]
@@ -234,13 +269,13 @@ function importerChain(
       [info?.dynamicImporters ?? [], true],
     ] as const) {
       for (const importer of importers) {
-        if (next.has(importer)) continue
+        if (next.has(importer) || (through && !through.has(importer))) continue
         next.set(importer, {id, dynamic})
         queue.push(importer)
       }
     }
   }
-  return [{id: moduleId, dynamic: false}]
+  return undefined
 }
 
 function isCssInjectionsApi(api: unknown): api is CssInjectionsApi {
