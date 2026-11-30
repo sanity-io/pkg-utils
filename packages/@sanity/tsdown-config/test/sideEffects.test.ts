@@ -107,6 +107,29 @@ describe('collectSideEffects', () => {
     expect(collectSideEffects({cwd, outDir: 'dist'})).toBe(false)
   })
 
+  test('orders entries by code point, not by locale', async () => {
+    const cwd = await tempDir()
+    const dist = path.join(cwd, 'dist')
+    await mkdir(dist, {recursive: true})
+    await Promise.all(
+      ['bundle.css', '_unstable.js', 'a-b.js', 'a.b.js', 'B.js'].map((name) =>
+        writeFile(
+          path.join(dist, name),
+          name.endsWith('.css') ? '.x{}' : 'import "./bundle.css";\n',
+          'utf8',
+        ),
+      ),
+    )
+
+    expect(collectSideEffects({cwd, outDir: 'dist'})).toEqual([
+      './dist/B.js',
+      './dist/_unstable.js',
+      './dist/a-b.js',
+      './dist/a.b.js',
+      './dist/bundle.css',
+    ])
+  })
+
   test('reports why each file is listed', async () => {
     const cwd = await tempDir()
     const dist = path.join(cwd, 'dist')

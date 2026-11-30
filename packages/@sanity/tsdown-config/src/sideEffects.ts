@@ -120,7 +120,8 @@ export function collectSideEffects(options: {
   }
 
   if (sideEffects.size === 0) return false
-  return [...sideEffects].toSorted((a, b) => a.localeCompare(b))
+  // Code point order, like oxfmt's `sortPackageJson`; `localeCompare` depends on the machine's ICU data
+  return [...sideEffects].toSorted()
 }
 
 /**
