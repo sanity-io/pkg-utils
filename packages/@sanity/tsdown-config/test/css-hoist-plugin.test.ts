@@ -405,6 +405,29 @@ describe('cssHoistPlugin', () => {
     expect(code['b.js']).toBe('import "dep/styles.css";\nimport "./shared.js";\n')
   })
 
+  test('puts hoisted CSS after the hashbang and directive prologue', () => {
+    const {code} = run({
+      'cli.js': {
+        isEntry: true,
+        dynamicImports: ['lazy.js'],
+        code: '#!/usr/bin/env node\n"use client";\nexport const load = () => import("./lazy.js");\n',
+      },
+      'client.js': {
+        isEntry: true,
+        dynamicImports: ['lazy.js'],
+        code: "'use client'\nexport const load = () => import('./lazy.js');\n",
+      },
+      'lazy.js': {code: 'import "dep/lazy.css";\n'},
+    })
+
+    expect(code['cli.js']).toBe(
+      '#!/usr/bin/env node\n"use client";\nimport "dep/lazy.css";\nexport const load = () => import("./lazy.js");\n',
+    )
+    expect(code['client.js']).toBe(
+      "'use client'\nimport \"dep/lazy.css\";\nexport const load = () => import('./lazy.js');\n",
+    )
+  })
+
   test('hoists past an imported entry whose styles have all run already', () => {
     const {code} = run({
       'a.js': {

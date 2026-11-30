@@ -102,11 +102,14 @@ export function cssHoistPlugin(): TsdownPlugin {
         if (codes.some((code) => RE_INLINE_SOURCEMAP.test(code))) return
 
         const statements = new Map<string, ChunkStatement[]>()
+        const prologues = new Map<string, Range | undefined>()
         for (const chunk of chunks.values()) {
+          const program = this.parse(chunk.code)
           statements.set(
             chunk.fileName,
-            scanStatements(this.parse(chunk.code), chunk, (file) => chunks.has(file)),
+            scanStatements(program, chunk, (file) => chunks.has(file)),
           )
+          prologues.set(chunk.fileName, prologue(program))
         }
         const graph: ChunkGraph = {
           statements,
@@ -134,6 +137,7 @@ export function cssHoistPlugin(): TsdownPlugin {
           const kept = new Set(own.map(({key}) => key))
           const lastOwn = own.at(-1)?.statement
           const lastImport = statements.get(entryFile)?.at(-1)
+          const top = prologues.get(entryFile)
 
           for (const step of steps) {
             if (step.kind === 'own') continue
@@ -158,6 +162,8 @@ export function cssHoistPlugin(): TsdownPlugin {
               edit = insertBefore(code, step.statement, specifiers)
             } else if (lastImport) {
               edit = insertAfter(code, lastImport, specifiers)
+            } else if (top) {
+              edit = insertAfter(code, top, specifiers)
             } else {
               edit = {start: 0, end: 0, text: `${importStatements(specifiers).join('\n')}\n`}
             }
@@ -356,6 +362,20 @@ function scanStatements(
     }
   }
   return statements
+}
+
+/**
+ * The last part of the hashbang and directive prologue (`"use client"`, `"use strict"`) a chunk
+ * starts with: a statement in front of it would end the prologue, and a hashbang anywhere but
+ * at the start is a syntax error.
+ */
+function prologue(program: Program): Range | undefined {
+  let last: Range | undefined = program.hashbang ?? undefined
+  for (const node of program.body) {
+    if (node.type !== 'ExpressionStatement' || typeof node.directive !== 'string') break
+    last = node
+  }
+  return last && {start: last.start, end: last.end}
 }
 
 /** The statement's own line(s), when nothing else shares them. */
