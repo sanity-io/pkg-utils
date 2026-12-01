@@ -589,6 +589,27 @@ describe('cssHoistPlugin', () => {
     ])
   })
 
+  test('orders the lazy CSS an entry loads up front like the lazy chunks run it', () => {
+    const {code} = run({
+      'main.js': {
+        isEntry: true,
+        dynamicImports: ['y.js', 'outer.js'],
+        code: 'export const y = () => import("./y.js");\nexport const outer = () => import("./outer.js");\n',
+      },
+      'y.js': {code: 'import "dep/y.css";\n'},
+      'outer.js': {
+        dynamicImports: ['inner.js'],
+        code: 'export const load = () => import("./inner.js");\n',
+      },
+      'inner.js': {imports: ['y.js'], code: 'import "dep/x.css";\nimport "./y.js";\n'},
+    })
+
+    // `y.js` is found first, but `inner.js` runs `dep/x.css` before it
+    expect(code['main.js']).toBe(
+      'import "dep/x.css";\nimport "dep/y.css";\nexport const y = () => import("./y.js");\nexport const outer = () => import("./outer.js");\n',
+    )
+  })
+
   test('puts hoisted CSS after the hashbang and directive prologue', () => {
     const {code} = run({
       'cli.js': {

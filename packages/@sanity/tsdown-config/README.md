@@ -426,7 +426,8 @@ export default defineConfig({
   styles. Both only happen behind static imports: an entry that only loads such a chunk through
   `import()` still gets a copy, up front. But an entry's lazy CSS would also run wherever another
   entry imports it: when that entry runs more stylesheets after it, the lazy CSS stays in its
-  chunk, and the importing entry loads it up front after its own stylesheets instead.
+  chunk, and the importing entry loads it up front after its own stylesheets instead. Lazy CSS
+  loaded up front keeps the order the lazy chunks run it in.
 - A relative specifier's query or hash (`./theme.css?inline`, `./theme.css#dark`) is kept as
   written, and hoisted imports go after a hashbang and directives such as `"use client"`.
 - Imports of external packages are not inspected: a hoisted stylesheet can run before a
