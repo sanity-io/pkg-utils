@@ -399,21 +399,39 @@ function planEntry(
 /**
  * `imports` with each one after the others that run before it in a lazy chunk, and otherwise in
  * the order they were found. Lazy chunks that run two stylesheets in opposite orders leave the
- * first one found first.
+ * first one found first, still after whatever either of them runs after.
  */
 function inRunOrder(
   imports: HoistedImport[],
   before: ReadonlyMap<string, ReadonlySet<string>> | undefined,
 ): HoistedImport[] {
-  const pending = [...imports]
   const keys = new Set(imports.map(({target}) => target.key))
+  const first = (key: string): string[] =>
+    [...(before?.get(key) ?? [])].filter((other) => other !== key && keys.has(other))
+  /** The stylesheets that run before each one, directly or through others. */
+  const earlier = new Map<string, Set<string>>()
+  for (const key of keys) {
+    const found = new Set<string>()
+    const stack = [key]
+    while (stack.length > 0) {
+      for (const other of first(stack.pop()!)) {
+        if (found.has(other)) continue
+        found.add(other)
+        stack.push(other)
+      }
+    }
+    earlier.set(key, found)
+  }
+
+  const pending = [...imports]
   const placed = new Set<string>()
   const ordered: HoistedImport[] = []
   while (pending.length > 0) {
+    // One that has to run first only through a cycle back to this one doesn't hold it back
     const ready = pending.findIndex(({target}) =>
-      [...(before?.get(target.key) ?? [])].every((key) => !keys.has(key) || placed.has(key)),
+      first(target.key).every((other) => placed.has(other) || earlier.get(other)!.has(target.key)),
     )
-    const [next] = pending.splice(Math.max(ready, 0), 1)
+    const [next] = pending.splice(ready, 1)
     ordered.push(next!)
     placed.add(next!.target.key)
   }

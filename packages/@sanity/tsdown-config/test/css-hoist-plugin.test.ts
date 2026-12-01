@@ -610,6 +610,24 @@ describe('cssHoistPlugin', () => {
     )
   })
 
+  test('orders stylesheets that lazy chunks run in opposite orders after what both run before', () => {
+    const {code} = run({
+      'main.js': {
+        isEntry: true,
+        dynamicImports: ['c.js', 'abc.js', 'ba.js'],
+        code: 'export const c = () => import("./c.js");\nexport const abc = () => import("./abc.js");\nexport const ba = () => import("./ba.js");\n',
+      },
+      'c.js': {code: 'import "dep/c.css";\n'},
+      'abc.js': {code: 'import "dep/a.css";\nimport "dep/b.css";\nimport "dep/c.css";\n'},
+      'ba.js': {code: 'import "dep/b.css";\nimport "dep/a.css";\n'},
+    })
+
+    // `dep/a.css` and `dep/b.css` keep the order they were found in, and both run before `dep/c.css`
+    expect(code['main.js']).toBe(
+      'import "dep/a.css";\nimport "dep/b.css";\nimport "dep/c.css";\nexport const c = () => import("./c.js");\nexport const abc = () => import("./abc.js");\nexport const ba = () => import("./ba.js");\n',
+    )
+  })
+
   test('keeps lazy CSS out of an entry where a lazily loaded chunk runs other CSS first', () => {
     const {code} = run({
       'main.js': {
