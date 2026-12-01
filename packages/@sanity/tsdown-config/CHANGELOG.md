@@ -1,5 +1,13 @@
 # @sanity/tsdown-config
 
+## 0.35.3
+
+### Patch Changes
+
+- [#3859](https://github.com/sanity-io/pkg-utils/pull/3859) [`8b0fb56`](https://github.com/sanity-io/pkg-utils/commit/8b0fb564a47823b93113d8c9bdb296cfa733b6a5) Thanks [@stipsan](https://github.com/stipsan)! - fix: with `experimental.hoistCssImportsToEntry`, an entry's lazy CSS now stays in its lazy chunk when another entry imports that entry and loads a chunk with `import()` that runs another stylesheet before it. The importing entry loads both up front instead, in the order that lazy chunk runs them.
+
+- [#3859](https://github.com/sanity-io/pkg-utils/pull/3859) [`8b0fb56`](https://github.com/sanity-io/pkg-utils/commit/8b0fb564a47823b93113d8c9bdb296cfa733b6a5) Thanks [@stipsan](https://github.com/stipsan)! - fix: with `experimental.hoistCssImportsToEntry`, the lazy CSS an entry loads up front keeps the order the lazy chunks run it in. Before, a stylesheet that a nested lazy chunk runs first could land after one that the entry found earlier.
+
 ## 0.35.2
 
 ### Patch Changes
