@@ -26,7 +26,11 @@ function outFile(fileName: string): string {
 }
 
 /** Runs the plugin's `generateBundle` over a synthetic bundle, like Rolldown would. */
-function run(chunks: Record<string, ChunkSpec>, format: 'es' | 'cjs' = 'es'): Result {
+function run(
+  chunks: Record<string, ChunkSpec>,
+  format: 'es' | 'cjs' = 'es',
+  options: Parameters<typeof cssHoistPlugin>[0] = {},
+): Result {
   const bundle: Record<string, unknown> = {}
   for (const [fileName, spec] of Object.entries(chunks)) {
     const sourcemapFileName = spec.mappings === undefined ? null : `${fileName}.map`
@@ -50,7 +54,7 @@ function run(chunks: Record<string, ChunkSpec>, format: 'es' | 'cjs' = 'es'): Re
     }
   }
 
-  const plugin = cssHoistPlugin()
+  const plugin = cssHoistPlugin(options)
   const hook = plugin.generateBundle
   const handler =
     typeof hook === 'object' && hook !== null && 'handler' in hook ? hook.handler : hook
@@ -786,6 +790,113 @@ describe('cssHoistPlugin', () => {
     expect(code['main.js']).toBe(
       'import "dep/x.css";\nimport "dep/b.css";\nexport const load = () => import("./hub.js");\n',
     )
+  })
+
+  test('past the state budget, keeps what every way to a lazy chunk runs first', () => {
+    const chunks: Record<string, ChunkSpec> = {
+      'main.js': {
+        isEntry: true,
+        dynamicImports: ['yOnly.js', 'p.js', 'q.js'],
+        code: 'export const y = () => import("./yOnly.js");\nexport const p = () => import("./p.js");\nexport const q = () => import("./q.js");\n',
+      },
+      'yOnly.js': {code: 'import "dep/y.css";\n'},
+      'p.js': {
+        dynamicImports: ['t.js'],
+        code: 'import "dep/x.css";\nexport const load = () => import("./t.js");\n',
+      },
+      'q.js': {dynamicImports: ['t.js'], code: 'export const load = () => import("./t.js");\n'},
+      't.js': {code: 'import "dep/x.css";\nimport "dep/y.css";\n'},
+    }
+
+    // Loaded from `p.js`, `t.js` only runs `dep/y.css`, and from `q.js` both: either way, after
+    // `dep/x.css`
+    const expected = `import "dep/x.css";\nimport "dep/y.css";\n${chunks['main.js']!.code}`
+    expect(run(chunks).code['main.js']).toBe(expected)
+    expect(run(chunks, 'es', {maxLazyStates: 0}).code['main.js']).toBe(expected)
+  })
+
+  test('past the state budget, holds a stylesheet back by one that ran first on another way', () => {
+    const chunks: Record<string, ChunkSpec> = {
+      'main.js': {
+        isEntry: true,
+        dynamicImports: ['rOnly.js', 'p.js', 'q.js'],
+        code: 'export const r = () => import("./rOnly.js");\nexport const p = () => import("./p.js");\nexport const q = () => import("./q.js");\n',
+      },
+      'rOnly.js': {code: 'import "dep/r.css";\n'},
+      'p.js': {
+        dynamicImports: ['t.js'],
+        code: 'import "dep/s.css";\nimport "dep/r.css";\nexport const load = () => import("./t.js");\n',
+      },
+      'q.js': {dynamicImports: ['t.js'], code: 'export const load = () => import("./t.js");\n'},
+      't.js': {code: 'import "dep/s.css";\n'},
+    }
+    const lazy = chunks['main.js']!.code
+
+    expect(run(chunks).code['main.js']).toBe(`import "dep/s.css";\nimport "dep/r.css";\n${lazy}`)
+    // Merged, `t.js` runs `dep/s.css` as from `q.js`, after the `dep/r.css` that ran from `p.js`.
+    // The two then run in opposite orders and keep the order they were found in.
+    expect(run(chunks, 'es', {maxLazyStates: 0}).code['main.js']).toBe(
+      `import "dep/r.css";\nimport "dep/s.css";\n${lazy}`,
+    )
+  })
+
+  test('past the state budget, keeps lazy CSS out of an entry where a lazy chunk runs CSS first', () => {
+    const {code} = run(
+      {
+        'main.js': {
+          isEntry: true,
+          imports: ['b.js'],
+          dynamicImports: ['lazy.js'],
+          code: 'import "./b.js";\nexport const load = () => import("./lazy.js");\n',
+        },
+        'b.js': {
+          isEntry: true,
+          dynamicImports: ['c.js'],
+          code: 'export const load = () => import("./c.js");\n',
+        },
+        'c.js': {isEntry: true, code: 'import "dep/y.css";\n'},
+        'lazy.js': {
+          imports: ['b.js', 'c.js'],
+          code: 'import "./b.js";\nimport "dep/x.css";\nimport "./c.js";\n',
+        },
+      },
+      'es',
+      {maxLazyStates: 0},
+    )
+
+    expect(code['b.js']).toBe('export const load = () => import("./c.js");\n')
+    expect(code['main.js']).toBe(
+      'import "./b.js";\nimport "dep/x.css";\nimport "dep/y.css";\nexport const load = () => import("./lazy.js");\n',
+    )
+    expect(code['lazy.js']).toBe('import "./b.js";\nimport "./c.js";\n')
+  })
+
+  test('past the state budget, stops at lazy chunks that load each other', () => {
+    const {code} = run(
+      {
+        'main.js': {
+          isEntry: true,
+          dynamicImports: ['p.js', 'q.js'],
+          code: 'export const p = () => import("./p.js");\nexport const q = () => import("./q.js");\n',
+        },
+        'p.js': {
+          dynamicImports: ['q.js'],
+          code: 'import "dep/a.css";\nexport const load = () => import("./q.js");\n',
+        },
+        'q.js': {
+          dynamicImports: ['p.js'],
+          code: 'import "dep/b.css";\nexport const load = () => import("./p.js");\n',
+        },
+      },
+      'es',
+      {maxLazyStates: 0},
+    )
+
+    expect(code['main.js']).toBe(
+      'import "dep/a.css";\nimport "dep/b.css";\nexport const p = () => import("./p.js");\nexport const q = () => import("./q.js");\n',
+    )
+    expect(code['p.js']).toBe('export const load = () => import("./q.js");\n')
+    expect(code['q.js']).toBe('export const load = () => import("./p.js");\n')
   })
 
   test('keeps lazy CSS at the end of an imported entry when nothing has to run first', () => {
