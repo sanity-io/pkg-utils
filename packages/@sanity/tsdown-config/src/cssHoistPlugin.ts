@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto'
 import path from 'node:path'
 import type {parseAst} from 'rolldown/parseAst'
 import type {Rolldown, TsdownPlugin} from 'tsdown'
@@ -94,9 +95,14 @@ function pin(pinned: Pinned, statement: ChunkStatement, entryFile: string): void
  * external packages are not inspected, so a hoisted stylesheet can run before one that an
  * external package imports itself. A build with inline sourcemaps is left as it is.
  *
+ * `maxLazyStates` is how many states of the ways to lazy chunks each entry follows one by one,
+ * before it merges them.
+ *
  * @internal
  */
-export function cssHoistPlugin(): TsdownPlugin {
+export function cssHoistPlugin({
+  maxLazyStates = MAX_LAZY_STATES,
+}: {maxLazyStates?: number} = {}): TsdownPlugin {
   /** Keyed by absolute output path, for `DEBUG=sanity:side-effects`. */
   const cssHoists = new Map<string, CssHoist[]>()
   const cssKept = new Map<string, CssKept[]>()
@@ -151,7 +157,7 @@ export function cssHoistPlugin(): TsdownPlugin {
         const outDir = outputOptions.dir ?? ''
         const hoisted = new Map<string, PlacedImport[]>()
         const entries = [...chunks.values()].filter(({isEntry}) => isEntry)
-        const lazyPredecessors = lazyPredecessorsOf(graph)
+        const lazyPredecessors = lazyPredecessorsOf(graph, maxLazyStates)
         const lazyBefore: LazyBefore = new Map(
           entries.map(({fileName}) => [fileName, lazyPredecessors(fileName)]),
         )
@@ -528,17 +534,32 @@ function runSteps(graph: ChunkGraph, root: string): RunStep[] {
   return steps
 }
 
-/** How many states of the way to a lazy chunk are followed one by one, per entry. */
+/** How many states of the ways to lazy chunks each entry follows one by one, by default. */
 const MAX_LAZY_STATES = 10_000
 
-/** On the way to a lazy chunk: the chunks that have run, and the stylesheets. */
-interface LazyState {
-  target: string
-  evaluated: ReadonlySet<string>
-  /** The stylesheets that have run on every way merged into this state. */
-  ran: ReadonlySet<string>
-  /** The stylesheets that have run on at least one of them. */
-  ranSome: ReadonlySet<string>
+/** A lazy chunk loaded on the way being followed, with what loading it changed. */
+interface LazyStep {
+  /** The chunks and stylesheets that ran first here, taken back when the way turns back. */
+  fresh: string[]
+  keys: string[]
+  /** The key of the way before this step. */
+  hash: readonly [number, number]
+  /** The chunks that the chunks run here load with `import()`. */
+  loads: string[]
+  next: number
+}
+
+/** Records that `keys` run in order, after the stylesheets in `ranSome`. */
+function addPredecessors(
+  before: Map<string, Set<string>>,
+  ranSome: Iterable<string>,
+  keys: string[],
+): void {
+  for (const [index, key] of keys.entries()) {
+    const first = before.get(key) ?? new Set()
+    for (const other of [...ranSome, ...keys.slice(0, index)]) if (other !== key) first.add(other)
+    before.set(key, first)
+  }
 }
 
 /**
@@ -546,10 +567,11 @@ interface LazyState {
  * `import()`, however deep, loads: in that chunk, or in the lazy chunks loaded on the way to it.
  * Each way there is followed with what it has run: a stylesheet doesn't run twice, and the
  * `import()`s of a chunk that has run are there from then on, not only after a later lazy chunk.
- * Past `MAX_LAZY_STATES`, the ways to each chunk are merged, which can only add constraints.
+ * Past `maxStates`, the ways to each chunk are merged instead, which can only add constraints.
  */
 function lazyPredecessorsOf(
   graph: ChunkGraph,
+  maxStates: number,
 ): (root: string) => ReadonlyMap<string, ReadonlySet<string>> {
   const closures = new Map<string, Set<string>>()
   const closureOf = (file: string): Set<string> => {
@@ -585,79 +607,145 @@ function lazyPredecessorsOf(
   for (const file of styled) {
     for (const importer of importers.get(file) ?? []) styled.add(importer)
   }
-  // Only a chunk with a stylesheet or an `import()` of its own changes what runs later
-  const tracked = (file: string): boolean =>
-    graph.dynamicImports(file).length > 0 ||
-    (graph.statements.get(file) ?? []).some((statement) => statement.kind === 'css')
-
-  const follow = (root: string, precise: boolean): Map<string, Set<string>> | undefined => {
-    const states = new Map<string, LazyState>()
-    const pending: LazyState[] = []
-    const visit = (state: LazyState): void => {
-      if (!styled.has(state.target)) return
-      const id = precise
-        ? `${state.target}\n${[...state.evaluated].filter(tracked).toSorted().join('\n')}`
-        : state.target
-      const known = states.get(id)
-      if (!known) {
-        states.set(id, state)
-        pending.push(state)
-        return
-      }
-      if (precise) return
-      const merged: LazyState = {
-        target: state.target,
-        evaluated: new Set([...known.evaluated].filter((file) => state.evaluated.has(file))),
-        ran: new Set([...known.ran].filter((key) => state.ran.has(key))),
-        ranSome: new Set([...known.ranSome, ...state.ranSome]),
-      }
-      if (
-        merged.evaluated.size === known.evaluated.size &&
-        merged.ran.size === known.ran.size &&
-        merged.ranSome.size === known.ranSome.size
-      ) {
-        return
-      }
-      states.set(id, merged)
-      pending.push(merged)
+  const loadsOf = (files: Iterable<string>): string[] =>
+    [...files].flatMap((file) => graph.dynamicImports(file).filter((target) => styled.has(target)))
+  const hashes = new Map<string, readonly [number, number]>()
+  // A way is keyed by the XOR of what it has run. Only a chunk with a stylesheet or an
+  // `import()` of its own changes what runs later, so the others leave the key as it is. A
+  // collision would skip a different way, which 64 bits make negligible at `maxStates`.
+  const hashOf = (file: string): readonly [number, number] => {
+    const known = hashes.get(file)
+    if (known) return known
+    let hash: readonly [number, number] = [0, 0]
+    if (
+      graph.dynamicImports(file).length > 0 ||
+      (graph.statements.get(file) ?? []).some((statement) => statement.kind === 'css')
+    ) {
+      const digest = createHash('sha256').update(file).digest()
+      hash = [digest.readInt32LE(0), digest.readInt32LE(4)]
     }
-
-    // The root's own chunks have run already, so loading one of them runs nothing
-    const started = closureOf(root)
-    const ranAtStart = new Set(keysOf(root))
-    for (const member of started) {
-      for (const target of graph.dynamicImports(member)) {
-        if (started.has(target)) continue
-        visit({target, evaluated: started, ran: ranAtStart, ranSome: ranAtStart})
-      }
-    }
-
+    hashes.set(file, hash)
+    return hash
+  }
+  // One way at a time, depth first: what has run is changed in place and taken back on return
+  const precise = (root: string): Map<string, Set<string>> | undefined => {
+    const evaluated = new Set(closureOf(root))
+    const ran = new Set(keysOf(root))
+    // The root's own chunks are on every way, so they are left out of the key
+    let hash: readonly [number, number] = [0, 0]
+    const seen = new Set<string>()
     const before = new Map<string, Set<string>>()
-    while (pending.length > 0) {
-      if (precise && states.size > MAX_LAZY_STATES) return undefined
-      const {target, evaluated, ran, ranSome} = pending.pop()!
+    const way: LazyStep[] = [{fresh: [], keys: [], hash, loads: loadsOf(evaluated), next: 0}]
+    while (way.length > 0) {
+      const step = way.at(-1)!
+      if (step.next === step.loads.length) {
+        way.pop()
+        for (const file of step.fresh) evaluated.delete(file)
+        for (const key of step.keys) ran.delete(key)
+        hash = step.hash
+        continue
+      }
+      const target = step.loads[step.next++]!
+      // Loading a chunk that has run runs nothing
+      if (evaluated.has(target)) continue
+      const id = `${target}\n${hash[0]}:${hash[1]}`
+      if (seen.has(id)) continue
+      seen.add(id)
+      if (seen.size > maxStates) return undefined
       const fresh = [...closureOf(target)].filter((file) => !evaluated.has(file))
       const keys = keysOf(target).filter((key) => !ran.has(key))
-      for (const [index, key] of keys.entries()) {
-        const first = before.get(key) ?? new Set()
-        for (const other of [...ranSome, ...keys.slice(0, index)])
-          if (other !== key) first.add(other)
-        before.set(key, first)
-      }
-      const next = {
-        evaluated: new Set([...evaluated, ...fresh]),
-        ran: new Set([...ran, ...keys]),
-        ranSome: new Set([...ranSome, ...keys]),
-      }
+      addPredecessors(before, ran, keys)
+      way.push({fresh, keys, hash, loads: loadsOf(fresh), next: 0})
       for (const file of fresh) {
-        for (const loaded of graph.dynamicImports(file)) {
-          if (!next.evaluated.has(loaded)) visit({target: loaded, ...next})
-        }
+        evaluated.add(file)
+        const [low, high] = hashOf(file)
+        hash = [hash[0] ^ low, hash[1] ^ high]
+      }
+      for (const key of keys) ran.add(key)
+    }
+    return before
+  }
+
+  const bits = new Map([...graph.statements.keys()].map((file, index) => [file, index]))
+  const has = (set: Int32Array, file: string): boolean => {
+    const index = bits.get(file)!
+    return (set[index >>> 5]! & (1 << (index & 31))) !== 0
+  }
+  const add = (set: Int32Array, file: string): void => {
+    const index = bits.get(file)!
+    set[index >>> 5] = set[index >>> 5]! | (1 << (index & 31))
+  }
+
+  // One state per lazy chunk, merging the ways to it: the chunks that have run on every way, one
+  // bit each, and the stylesheets that have run on every way and on any
+  const merged = (root: string): Map<string, Set<string>> => {
+    const states = new Map<
+      string,
+      {evaluated: Int32Array; ran: Set<string>; ranSome: Set<string>}
+    >()
+    const pending: string[] = []
+    const visit = (
+      target: string,
+      evaluated: Int32Array,
+      ran: Set<string>,
+      ranSome: Set<string>,
+    ): void => {
+      const known = states.get(target)
+      if (!known) {
+        states.set(target, {
+          evaluated: evaluated.slice(),
+          ran: new Set(ran),
+          ranSome: new Set(ranSome),
+        })
+        pending.push(target)
+        return
+      }
+      let changed = false
+      for (const [index, word] of known.evaluated.entries()) {
+        const kept = word & evaluated[index]!
+        if (kept === word) continue
+        known.evaluated[index] = kept
+        changed = true
+      }
+      for (const key of known.ran) {
+        if (ran.has(key)) continue
+        known.ran.delete(key)
+        changed = true
+      }
+      for (const key of ranSome) {
+        if (known.ranSome.has(key)) continue
+        known.ranSome.add(key)
+        changed = true
+      }
+      if (changed) pending.push(target)
+    }
+
+    const started = closureOf(root)
+    const evaluatedAtStart = new Int32Array(Math.ceil(bits.size / 32))
+    for (const file of started) add(evaluatedAtStart, file)
+    const ranAtStart = new Set(keysOf(root))
+    for (const target of loadsOf(started)) {
+      if (!started.has(target)) visit(target, evaluatedAtStart, ranAtStart, ranAtStart)
+    }
+    const before = new Map<string, Set<string>>()
+    while (pending.length > 0) {
+      const target = pending.pop()!
+      const {evaluated, ran, ranSome} = states.get(target)!
+      const fresh = [...closureOf(target)].filter((file) => !has(evaluated, file))
+      const keys = keysOf(target).filter((key) => !ran.has(key))
+      addPredecessors(before, ranSome, keys)
+      const nextEvaluated = evaluated.slice()
+      for (const file of fresh) add(nextEvaluated, file)
+      const nextRan = new Set([...ran, ...keys])
+      const nextRanSome = new Set([...ranSome, ...keys])
+      for (const loaded of loadsOf(fresh)) {
+        if (!has(nextEvaluated, loaded)) visit(loaded, nextEvaluated, nextRan, nextRanSome)
       }
     }
     return before
   }
-  return (root) => follow(root, true) ?? follow(root, false)!
+
+  return (root) => precise(root) ?? merged(root)
 }
 
 /** `file` and the chunks it imports, directly or through others. */
