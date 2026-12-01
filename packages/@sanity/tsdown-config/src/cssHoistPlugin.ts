@@ -427,9 +427,11 @@ function inRunOrder(
   const placed = new Set<string>()
   const ordered: HoistedImport[] = []
   while (pending.length > 0) {
-    // One that has to run first only through a cycle back to this one doesn't hold it back
+    // What the rest of its cycle runs after holds it back too, the cycle itself doesn't
     const ready = pending.findIndex(({target}) =>
-      first(target.key).every((other) => placed.has(other) || earlier.get(other)!.has(target.key)),
+      [...earlier.get(target.key)!].every(
+        (other) => other === target.key || placed.has(other) || earlier.get(other)!.has(target.key),
+      ),
     )
     const [next] = pending.splice(ready, 1)
     ordered.push(next!)

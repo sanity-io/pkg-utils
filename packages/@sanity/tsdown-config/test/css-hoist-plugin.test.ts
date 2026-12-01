@@ -628,6 +628,25 @@ describe('cssHoistPlugin', () => {
     )
   })
 
+  test('orders a cycle of lazy stylesheets after what any of them runs after', () => {
+    const {code} = run({
+      'main.js': {
+        isEntry: true,
+        dynamicImports: ['b.js', 'xa.js', 'ab.js', 'ba.js'],
+        code: 'export const b = () => import("./b.js");\nexport const xa = () => import("./xa.js");\nexport const ab = () => import("./ab.js");\nexport const ba = () => import("./ba.js");\n',
+      },
+      'b.js': {code: 'import "dep/b.css";\n'},
+      'xa.js': {code: 'import "dep/x.css";\nimport "dep/a.css";\n'},
+      'ab.js': {code: 'import "dep/a.css";\nimport "dep/b.css";\n'},
+      'ba.js': {code: 'import "dep/b.css";\nimport "dep/a.css";\n'},
+    })
+
+    // `dep/b.css` is found first, but runs after `dep/a.css` in `ab.js`, which runs after `dep/x.css`
+    expect(code['main.js']).toBe(
+      'import "dep/x.css";\nimport "dep/b.css";\nimport "dep/a.css";\nexport const b = () => import("./b.js");\nexport const xa = () => import("./xa.js");\nexport const ab = () => import("./ab.js");\nexport const ba = () => import("./ba.js");\n',
+    )
+  })
+
   test('keeps lazy CSS out of an entry where a lazily loaded chunk runs other CSS first', () => {
     const {code} = run({
       'main.js': {
