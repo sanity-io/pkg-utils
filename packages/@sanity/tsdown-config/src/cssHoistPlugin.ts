@@ -527,30 +527,57 @@ function runSteps(graph: ChunkGraph, root: string): RunStep[] {
 
 /**
  * For each stylesheet, the ones that run before it when a chunk that `root` can reach with
- * `import()`, however deep, loads.
+ * `import()`, however deep, loads: in that chunk, or in the lazy chunks loaded on the way to it.
  */
 function lazyPredecessors(graph: ChunkGraph, root: string): ReadonlyMap<string, Set<string>> {
-  const reachable = new Set([root])
-  const loaded = new Set<string>()
-  for (const file of reachable) {
-    for (const statement of graph.statements.get(file) ?? []) {
-      if (statement.kind === 'chunk') reachable.add(statement.file)
-    }
-    for (const target of graph.dynamicImports(file)) {
-      reachable.add(target)
-      loaded.add(target)
+  const cssKeys = new Map<string, string[]>()
+  const keysOf = (file: string): string[] => {
+    const known = cssKeys.get(file)
+    if (known) return known
+    const keys = runSteps(graph, file).flatMap((step) => (step.kind === 'css' ? [step.key] : []))
+    cssKeys.set(file, keys)
+    return keys
+  }
+  /** For each chunk loaded with `import()`, the stylesheets that can have run by then. */
+  const ranBefore = new Map<string, Set<string>>()
+  const pending: string[] = []
+  const load = (from: string, ran: ReadonlySet<string>): void => {
+    for (const file of staticClosure(graph, from)) {
+      for (const target of graph.dynamicImports(file)) {
+        const known = ranBefore.get(target)
+        if (known && [...ran].every((key) => known.has(key))) continue
+        ranBefore.set(target, new Set([...(known ?? []), ...ran]))
+        pending.push(target)
+      }
     }
   }
+  load(root, new Set())
+  while (pending.length > 0) {
+    const target = pending.pop()!
+    load(target, new Set([...ranBefore.get(target)!, ...keysOf(target)]))
+  }
+
   const before = new Map<string, Set<string>>()
-  for (const target of loaded) {
-    const keys = runSteps(graph, target).flatMap((step) => (step.kind === 'css' ? [step.key] : []))
+  for (const [target, ran] of ranBefore) {
+    const keys = keysOf(target)
     for (const [index, key] of keys.entries()) {
       const first = before.get(key) ?? new Set()
-      for (const other of keys.slice(0, index)) first.add(other)
+      for (const other of [...ran, ...keys.slice(0, index)]) if (other !== key) first.add(other)
       before.set(key, first)
     }
   }
   return before
+}
+
+/** `file` and the chunks it imports, directly or through others. */
+function staticClosure(graph: ChunkGraph, file: string): Set<string> {
+  const closure = new Set([file])
+  for (const member of closure) {
+    for (const statement of graph.statements.get(member) ?? []) {
+      if (statement.kind === 'chunk') closure.add(statement.file)
+    }
+  }
+  return closure
 }
 
 /** The stylesheet a CSS specifier written in `file` resolves to; bare specifiers stay as they are. */

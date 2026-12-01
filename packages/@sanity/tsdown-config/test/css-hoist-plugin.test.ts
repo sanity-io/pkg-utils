@@ -684,6 +684,34 @@ describe('cssHoistPlugin', () => {
     )
   })
 
+  test('counts the CSS a lazy chunk runs before it loads another one with `import()`', () => {
+    const {code} = run({
+      'main.js': {
+        isEntry: true,
+        imports: ['b.js'],
+        dynamicImports: ['outer.js'],
+        code: 'import "./b.js";\nexport const load = () => import("./outer.js");\n',
+      },
+      'b.js': {
+        isEntry: true,
+        dynamicImports: ['c.js'],
+        code: 'export const load = () => import("./c.js");\n',
+      },
+      'c.js': {isEntry: true, code: 'import "dep/y.css";\n'},
+      'outer.js': {
+        dynamicImports: ['c.js'],
+        code: 'import "dep/x.css";\nexport const load = () => import("./c.js");\n',
+      },
+    })
+
+    // Loading `outer.js`, then `c.js` from it, runs `dep/x.css` before `dep/y.css`
+    expect(code['b.js']).toBe('export const load = () => import("./c.js");\n')
+    expect(code['main.js']).toBe(
+      'import "./b.js";\nimport "dep/x.css";\nimport "dep/y.css";\nexport const load = () => import("./outer.js");\n',
+    )
+    expect(code['outer.js']).toBe('export const load = () => import("./c.js");\n')
+  })
+
   test('keeps lazy CSS at the end of an imported entry when nothing has to run first', () => {
     const {code} = run({
       'main.js': {
