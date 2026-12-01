@@ -87,11 +87,12 @@ function pin(pinned: Pinned, statement: ChunkStatement, entryFile: string): void
  * as an injected `bundle.css`), and when it runs after another entry chunk's styles in the
  * original order (a chunk that imports an entry, then a stylesheet). Neither happens behind an
  * `import()`, which runs after the entry and the entries it loads. But an entry's lazy CSS would
- * also run wherever another entry imports it: when that one runs a stylesheet after it, the
+ * also run wherever another entry imports it. When a stylesheet has to run before it there (one
+ * that entry runs later, or one that runs first when a chunk it loads with `import()` loads), the
  * lazy CSS stays where it is, and the entries that import it load it up front instead, after
- * their own. Imports of external packages are not inspected, so a hoisted stylesheet can run
- * before one that an external package imports itself. A build with inline sourcemaps is left as
- * it is.
+ * their own. Lazy CSS loaded up front keeps the order the lazy chunks run it in. Imports of
+ * external packages are not inspected, so a hoisted stylesheet can run before one that an
+ * external package imports itself. A build with inline sourcemaps is left as it is.
  *
  * @internal
  */
@@ -150,14 +151,14 @@ export function cssHoistPlugin(): TsdownPlugin {
         const outDir = outputOptions.dir ?? ''
         const hoisted = new Map<string, PlacedImport[]>()
         const entries = [...chunks.values()].filter(({isEntry}) => isEntry)
-        const followedBy = followedEntries(
-          graph,
-          entries.map(({fileName}) => fileName),
+        const lazyBefore: LazyBefore = new Map(
+          entries.map(({fileName}) => [fileName, lazyPredecessors(graph, fileName)]),
         )
+        const followedBy = followedEntries(graph, lazyBefore)
 
         for (const entry of entries) {
           const {code, fileName: entryFile} = entry
-          const steps = planEntry(entryFile, graph, reached, pinned, followedBy)
+          const steps = planEntry(entryFile, graph, reached, pinned, followedBy, lazyBefore)
           const entryDir = path.posix.dirname(entryFile)
           const hoists: PlacedImport[] = []
           // A stylesheet the entry imports itself is not repeated
@@ -251,6 +252,12 @@ interface ChunkGraph {
   dynamicImports: (file: string) => string[]
 }
 
+/**
+ * For each entry, and each stylesheet it can load lazily, the stylesheets that run before that
+ * one when a chunk the entry loads with `import()` loads.
+ */
+type LazyBefore = ReadonlyMap<string, ReadonlyMap<string, ReadonlySet<string>>>
+
 /** One step of an entry's plan, in the order the stylesheets would have run. */
 type PlanStep =
   /** The entry's own CSS import. */
@@ -268,9 +275,10 @@ type PlanStep =
  * has not run yet is collected like the rest instead, so its styles still run first: the
  * stylesheets of everything the entry loads later on load up front.
  *
- * In an entry in `followedBy`, whatever comes after its last import would run ahead of another
- * entry's stylesheets, so everything behind its `import()`s is pinned for that entry instead.
- * An entry that runs it collects those imports, after its own.
+ * In an entry in `followedBy`, whatever comes after its last import would run ahead of a
+ * stylesheet that has to run first in another entry, so everything behind its `import()`s is
+ * pinned for that entry instead. An entry that runs it collects those imports, after its own.
+ * What the entry collects from behind its `import()`s is ordered like the lazy chunks run it.
  */
 function planEntry(
   entryFile: string,
@@ -278,6 +286,7 @@ function planEntry(
   reached: Set<string>,
   pinned: Pinned,
   followedBy: ReadonlyMap<string, string>,
+  lazyBefore: LazyBefore,
 ): PlanStep[] {
   const {statements, isEntry} = graph
   const seen = new Set<string>()
@@ -358,8 +367,8 @@ function planEntry(
   }
 
   // Everything that loads later runs after the entry and the entries it imports, so nothing
-  // there runs after another entry's styles that have not run yet. At the end of an entry that
-  // another one runs stylesheets after, it would run ahead of those, so it is pinned for that one
+  // there runs after another entry's styles that have not run yet. At the end of an entry in
+  // `followedBy`, it would run ahead of what another entry runs first, so it is pinned for that one
   const pinnedFor = followedBy.get(entryFile)
   if (pinnedFor === undefined) {
     // The lazy CSS of the entries this one runs that are pinned that way loads up front here
@@ -383,42 +392,192 @@ function planEntry(
     if (members.has(file) || ranEntries.has(file)) continue
     dynamic.push(...collect(file, true))
   }
-  steps.push({kind: 'dynamic', imports: dynamic})
+  steps.push({kind: 'dynamic', imports: inRunOrder(dynamic, lazyBefore.get(entryFile))})
   return steps
 }
 
 /**
- * The entries that another entry runs a stylesheet after, mapped to the first such entry. CSS at
- * the end of one would run where it is imported, ahead of that stylesheet. Each entry is run
- * like ESM evaluates it: a chunk runs once, its imports in order, and a stylesheet the first
- * time it is imported.
+ * `imports` with each one after the others that run before it in a lazy chunk, and otherwise in
+ * the order they were found. Lazy chunks that run two stylesheets in opposite orders leave the
+ * first one found first, still after whatever either of them runs after.
  */
-function followedEntries(graph: ChunkGraph, entries: string[]): Map<string, string> {
-  const {statements, isEntry} = graph
+function inRunOrder(
+  imports: HoistedImport[],
+  before: ReadonlyMap<string, ReadonlySet<string>> | undefined,
+): HoistedImport[] {
+  const keys = new Set(imports.map(({target}) => target.key))
+  const first = (key: string): string[] =>
+    [...(before?.get(key) ?? [])].filter((other) => other !== key && keys.has(other))
+  /** The stylesheets that run before each one, directly or through others. */
+  const earlier = new Map<string, Set<string>>()
+  for (const key of keys) {
+    const found = new Set<string>()
+    const stack = [key]
+    while (stack.length > 0) {
+      for (const other of first(stack.pop()!)) {
+        if (found.has(other)) continue
+        found.add(other)
+        stack.push(other)
+      }
+    }
+    earlier.set(key, found)
+  }
+
+  const pending = [...imports]
+  const placed = new Set<string>()
+  const ordered: HoistedImport[] = []
+  while (pending.length > 0) {
+    // One that has to run first only through a cycle back to this one doesn't hold it back
+    const ready = pending.findIndex(({target}) =>
+      first(target.key).every((other) => placed.has(other) || earlier.get(other)!.has(target.key)),
+    )
+    const [next] = pending.splice(ready, 1)
+    ordered.push(next!)
+    placed.add(next!.target.key)
+  }
+  return ordered
+}
+
+/**
+ * The entries whose lazy CSS cannot go at their end, mapped to the first entry whose stylesheet
+ * order it would change there. Where another entry runs one, CSS at its end runs partway through
+ * that entry: too early when a stylesheet has to run first, one that the other entry runs later
+ * or one that runs first when a chunk the other entry loads with `import()` loads. An entry that
+ * keeps its lazy CSS in place leaves more of it to the entries that run it, so this repeats until
+ * no entry changes.
+ */
+function followedEntries(graph: ChunkGraph, lazyBefore: LazyBefore): Map<string, string> {
+  const entries = [...lazyBefore.keys()]
   const followedBy = new Map<string, string>()
-  for (const root of entries) {
-    const seen = new Set<string>()
-    const visited = new Set<string>()
-    /** The entries that have run since the last new stylesheet. */
-    let ran: string[] = []
-    const visit = (file: string): void => {
-      visited.add(file)
-      for (const statement of statements.get(file) ?? []) {
-        if (statement.kind === 'chunk') {
-          if (!visited.has(statement.file)) visit(statement.file)
+  const lazyCss = (entry: string): string[] =>
+    followedBy.has(entry)
+      ? []
+      : planEntry(entry, graph, new Set(), new Map(), followedBy, lazyBefore).flatMap((step) =>
+          step.kind === 'dynamic' ? step.imports.map(({target}) => target.key) : [],
+        )
+  const roots = entries.map((root) => {
+    const steps = runSteps(graph, root)
+    const order = steps.flatMap((step) => (step.kind === 'css' ? [step.key] : []))
+    return {root, steps, order, before: lazyBefore.get(root)}
+  })
+
+  for (let changed = true; changed;) {
+    changed = false
+    const planned = new Map(entries.map((entry) => [entry, lazyCss(entry)]))
+    for (const {root, steps, order, before} of roots) {
+      const ran = new Set<string>()
+      for (const step of steps) {
+        if (step.kind === 'css') {
+          ran.add(step.key)
           continue
         }
-        const {key} = resolveTarget(file, statement.specifier)
-        if (seen.has(key)) continue
-        seen.add(key)
-        for (const entry of ran) if (!followedBy.has(entry)) followedBy.set(entry, root)
-        ran = []
+        if (followedBy.has(step.file)) continue
+        const placed = new Set(ran)
+        const fits = (planned.get(step.file) ?? []).every((key) => {
+          if (placed.has(key)) return true
+          // One of the root's own stylesheets runs after the ones before it there; lazy CSS runs
+          // after all of them, and after what runs before it when a chunk loaded with `import()` loads
+          const index = order.indexOf(key)
+          const first =
+            index === -1 ? [...order, ...(before?.get(key) ?? [])] : order.slice(0, index)
+          if (first.some((other) => !placed.has(other))) return false
+          placed.add(key)
+          return true
+        })
+        if (fits) {
+          for (const key of placed) ran.add(key)
+        } else {
+          followedBy.set(step.file, root)
+          changed = true
+        }
       }
-      if (file !== root && isEntry(file)) ran.push(file)
     }
-    visit(root)
   }
   return followedBy
+}
+
+/** A step of a chunk's evaluation: a stylesheet that runs, or an entry chunk that ends. */
+type RunStep = {kind: 'css'; key: string} | {kind: 'entry'; file: string}
+
+/**
+ * How ESM evaluates `root` from scratch: a chunk runs once, its imports in order, and a
+ * stylesheet the first time it is imported.
+ */
+function runSteps(graph: ChunkGraph, root: string): RunStep[] {
+  const steps: RunStep[] = []
+  const seen = new Set<string>()
+  const visited = new Set<string>()
+  const visit = (file: string): void => {
+    visited.add(file)
+    for (const statement of graph.statements.get(file) ?? []) {
+      if (statement.kind === 'chunk') {
+        if (!visited.has(statement.file)) visit(statement.file)
+        continue
+      }
+      const {key} = resolveTarget(file, statement.specifier)
+      if (seen.has(key)) continue
+      seen.add(key)
+      steps.push({kind: 'css', key})
+    }
+    if (file !== root && graph.isEntry(file)) steps.push({kind: 'entry', file})
+  }
+  visit(root)
+  return steps
+}
+
+/**
+ * For each stylesheet, the ones that run before it when a chunk that `root` can reach with
+ * `import()`, however deep, loads: in that chunk, or in the lazy chunks loaded on the way to it.
+ */
+function lazyPredecessors(graph: ChunkGraph, root: string): ReadonlyMap<string, Set<string>> {
+  const cssKeys = new Map<string, string[]>()
+  const keysOf = (file: string): string[] => {
+    const known = cssKeys.get(file)
+    if (known) return known
+    const keys = runSteps(graph, file).flatMap((step) => (step.kind === 'css' ? [step.key] : []))
+    cssKeys.set(file, keys)
+    return keys
+  }
+  /** For each chunk loaded with `import()`, the stylesheets that can have run by then. */
+  const ranBefore = new Map<string, Set<string>>()
+  const pending: string[] = []
+  const load = (from: string, ran: ReadonlySet<string>): void => {
+    for (const file of staticClosure(graph, from)) {
+      for (const target of graph.dynamicImports(file)) {
+        const known = ranBefore.get(target)
+        if (known && [...ran].every((key) => known.has(key))) continue
+        ranBefore.set(target, new Set([...(known ?? []), ...ran]))
+        pending.push(target)
+      }
+    }
+  }
+  load(root, new Set())
+  while (pending.length > 0) {
+    const target = pending.pop()!
+    load(target, new Set([...ranBefore.get(target)!, ...keysOf(target)]))
+  }
+
+  const before = new Map<string, Set<string>>()
+  for (const [target, ran] of ranBefore) {
+    const keys = keysOf(target)
+    for (const [index, key] of keys.entries()) {
+      const first = before.get(key) ?? new Set()
+      for (const other of [...ran, ...keys.slice(0, index)]) if (other !== key) first.add(other)
+      before.set(key, first)
+    }
+  }
+  return before
+}
+
+/** `file` and the chunks it imports, directly or through others. */
+function staticClosure(graph: ChunkGraph, file: string): Set<string> {
+  const closure = new Set([file])
+  for (const member of closure) {
+    for (const statement of graph.statements.get(member) ?? []) {
+      if (statement.kind === 'chunk') closure.add(statement.file)
+    }
+  }
+  return closure
 }
 
 /** The stylesheet a CSS specifier written in `file` resolves to; bare specifiers stay as they are. */
