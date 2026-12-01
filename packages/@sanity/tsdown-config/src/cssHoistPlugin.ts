@@ -573,22 +573,6 @@ function lazyPredecessorsOf(
   graph: ChunkGraph,
   maxStates: number,
 ): (root: string) => ReadonlyMap<string, ReadonlySet<string>> {
-  const closures = new Map<string, Set<string>>()
-  const closureOf = (file: string): Set<string> => {
-    const known = closures.get(file)
-    if (known) return known
-    const closure = staticClosure(graph, file)
-    closures.set(file, closure)
-    return closure
-  }
-  const cssKeys = new Map<string, string[]>()
-  const keysOf = (file: string): string[] => {
-    const known = cssKeys.get(file)
-    if (known) return known
-    const keys = runSteps(graph, file).flatMap((step) => (step.kind === 'css' ? [step.key] : []))
-    cssKeys.set(file, keys)
-    return keys
-  }
   /** The chunks that run a stylesheet, or load one that does, however deep. */
   const styled = new Set<string>()
   const importers = new Map<string, string[]>()
@@ -609,18 +593,48 @@ function lazyPredecessorsOf(
   }
   const loadsOf = (files: Iterable<string>): string[] =>
     [...files].flatMap((file) => graph.dynamicImports(file).filter((target) => styled.has(target)))
+  const files = [...graph.statements.keys()]
+  if (loadsOf(files).length === 0) return () => new Map()
+
+  /** Whether a chunk changes what runs later: it has a stylesheet or an `import()` of its own. */
+  const tracked = (file: string): boolean =>
+    graph.dynamicImports(file).length > 0 ||
+    (graph.statements.get(file) ?? []).some((statement) => statement.kind === 'css')
+  const targets = new Set(files.flatMap((file) => graph.dynamicImports(file)))
+  // Of the chunks that have run, only these are looked up: lazy chunks, which an `import()` then
+  // doesn't run again, and the chunks that change what runs later
+  const relevant = new Set(files.filter((file) => tracked(file) || targets.has(file)))
+  const closureFrom = (file: string): Set<string> =>
+    new Set([...staticClosure(graph, file)].filter((member) => relevant.has(member)))
+  const keysFrom = (file: string): string[] =>
+    runSteps(graph, file).flatMap((step) => (step.kind === 'css' ? [step.key] : []))
+  // A lazy chunk comes up on many ways and for many roots, so what it runs is kept. A root's own
+  // is only needed once.
+  const closures = new Map<string, Set<string>>()
+  const closureOf = (file: string): Set<string> => {
+    const known = closures.get(file)
+    if (known) return known
+    const closure = closureFrom(file)
+    closures.set(file, closure)
+    return closure
+  }
+  const cssKeys = new Map<string, string[]>()
+  const keysOf = (file: string): string[] => {
+    const known = cssKeys.get(file)
+    if (known) return known
+    const keys = keysFrom(file)
+    cssKeys.set(file, keys)
+    return keys
+  }
+
   const hashes = new Map<string, readonly [number, number]>()
-  // A way is keyed by the XOR of what it has run. Only a chunk with a stylesheet or an
-  // `import()` of its own changes what runs later, so the others leave the key as it is. A
-  // collision would skip a different way, which 64 bits make negligible at `maxStates`.
+  // A way is keyed by the XOR of the tracked chunks it has run; the others leave the key as it
+  // is. A collision would skip a different way, which 64 bits make negligible at `maxStates`.
   const hashOf = (file: string): readonly [number, number] => {
     const known = hashes.get(file)
     if (known) return known
     let hash: readonly [number, number] = [0, 0]
-    if (
-      graph.dynamicImports(file).length > 0 ||
-      (graph.statements.get(file) ?? []).some((statement) => statement.kind === 'css')
-    ) {
+    if (tracked(file)) {
       const digest = createHash('sha256').update(file).digest()
       hash = [digest.readInt32LE(0), digest.readInt32LE(4)]
     }
@@ -629,8 +643,8 @@ function lazyPredecessorsOf(
   }
   // One way at a time, depth first: what has run is changed in place and taken back on return
   const precise = (root: string): Map<string, Set<string>> | undefined => {
-    const evaluated = new Set(closureOf(root))
-    const ran = new Set(keysOf(root))
+    const evaluated = closureFrom(root)
+    const ran = new Set(keysFrom(root))
     // The root's own chunks are on every way, so they are left out of the key
     let hash: readonly [number, number] = [0, 0]
     const seen = new Set<string>()
@@ -666,7 +680,7 @@ function lazyPredecessorsOf(
     return before
   }
 
-  const bits = new Map([...graph.statements.keys()].map((file, index) => [file, index]))
+  const bits = new Map([...relevant].map((file, index) => [file, index]))
   const has = (set: Int32Array, file: string): boolean => {
     const index = bits.get(file)!
     return (set[index >>> 5]! & (1 << (index & 31))) !== 0
@@ -720,10 +734,10 @@ function lazyPredecessorsOf(
       if (changed) pending.push(target)
     }
 
-    const started = closureOf(root)
+    const started = closureFrom(root)
     const evaluatedAtStart = new Int32Array(Math.ceil(bits.size / 32))
     for (const file of started) add(evaluatedAtStart, file)
-    const ranAtStart = new Set(keysOf(root))
+    const ranAtStart = new Set(keysFrom(root))
     for (const target of loadsOf(started)) {
       if (!started.has(target)) visit(target, evaluatedAtStart, ranAtStart, ranAtStart)
     }
