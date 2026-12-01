@@ -180,7 +180,7 @@ function facts(isEntry: boolean, sideEffectOnlyCssModules: string[] = []) {
 }
 
 describe('collectSideEffects for chunks that are not entries', () => {
-  test('lists one only when a bundler could skip it while its CSS is still needed', async () => {
+  test('lists every chunk whose emitted code still holds a CSS import', async () => {
     const cwd = await tempDir()
     const dist = path.join(cwd, 'dist')
     await mkdir(dist)
@@ -190,11 +190,13 @@ describe('collectSideEffects for chunks that are not entries', () => {
       'bare.js': 'import "dep/b.css";\n',
       'side-effect-only.js': 'import "dep/c.css";\nexport const u = 1;\n',
       'unknown.js': 'import "dep/d.css";\nexport const v = 1;\n',
+      // Imported for its exports, and the emitted file carries no CSS import: not listed.
+      'plain.js': 'export const p = 1;\n',
     }
     for (const [file, code] of Object.entries(files)) {
       await writeFile(path.join(dist, file), code)
     }
-    const unlisted = new Map<string, {specifiers: string[]}>()
+    const reasons = new Map()
     expect(
       collectSideEffects({
         cwd,
@@ -204,8 +206,9 @@ describe('collectSideEffects for chunks that are not entries', () => {
           [path.join(dist, 'used.js'), facts(false)],
           [path.join(dist, 'bare.js'), facts(false)],
           [path.join(dist, 'side-effect-only.js'), facts(false, ['/src/global.ts'])],
+          [path.join(dist, 'plain.js'), facts(false)],
         ]),
-        unlisted,
+        reasons,
       }),
     ).toEqual([
       './dist/bare.js',
@@ -213,8 +216,14 @@ describe('collectSideEffects for chunks that are not entries', () => {
       './dist/side-effect-only.js',
       // Without facts, a file is listed like an entry
       './dist/unknown.js',
+      // Imported for its exports, but the CSS import is still in the file
+      './dist/used.js',
     ])
-    expect([...unlisted]).toEqual([['./dist/used.js', {specifiers: ['dep/a.css']}]])
+    expect(reasons.get('./dist/used.js')).toEqual({
+      kind: 'css-import',
+      specifiers: ['dep/a.css'],
+      holdsCssImport: true,
+    })
   })
 
   test('records every adjacent bare require', async () => {
@@ -294,13 +303,16 @@ describe('sideEffects after fixture builds', () => {
     )
   })
 
-  test('chunk-css-library lists only the chunk imported without bindings', async () => {
+  test('chunk-css-library lists every chunk that still holds a CSS import', async () => {
     const pkg = JSON.parse(await readFile(path.join(chunkCssFixture, 'package.json'), 'utf8'))
-    expect(pkg.sideEffects).toEqual([expect.stringMatching(/^\.\/dist\/global-[\w-]+\.js$/)])
+    expect(pkg.sideEffects).toEqual([
+      expect.stringMatching(/^\.\/dist\/global-[\w-]+\.js$/),
+      expect.stringMatching(/^\.\/dist\/lazy-[\w-]+\.js$/),
+      expect.stringMatching(/^\.\/dist\/table-[\w-]+\.js$/),
+    ])
     const dist = path.join(chunkCssFixture, 'dist')
     const chunks = await readdir(dist)
-    // The shared and the lazy chunk keep their CSS imports, without being listed
-    for (const prefix of ['table-', 'lazy-']) {
+    for (const prefix of ['table-', 'lazy-', 'global-']) {
       const chunk = chunks.find((file) => file.startsWith(prefix) && file.endsWith('.js'))
       if (!chunk) expect.unreachable(`expected a ${prefix}*.js chunk`)
       expect(await readFile(path.join(dist, chunk), 'utf8')).toContain(

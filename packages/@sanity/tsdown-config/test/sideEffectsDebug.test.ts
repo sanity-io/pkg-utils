@@ -24,14 +24,14 @@ describe('DEBUG=sanity:side-effects', () => {
   test('explains each sideEffects entry, tracing it to its source module', async () => {
     const output = await buildFixture({DEBUG: 'sanity:side-effects'})
 
-    expect(output).toContain('sideEffects of @fixtures/shared-chunk-css-library: 3 files')
+    expect(output).toContain('sideEffects of @fixtures/shared-chunk-css-library: 4 files')
     expect(output).toMatch(
       /\.\/dist\/b\.js\n {4}reason: imports "@fixtures\/shared-chunk-css-library\/style\.css", injected by sanity-css-node-compat: the entry chunk reaches a module that uses the styles through b\.js -> perspective-[\w-]+\.js\n {6}src\/b\.ts -> src\/perspective\.ts -> src\/table\.ts -> src\/table\.css\n/,
     )
     expect(output).not.toContain('!~{')
-    // The shared chunk is only imported for `getSelectedPerspective()`, which brings its CSS along
+    // The shared chunk is imported for `getSelectedPerspective()`, and it still holds the CSS import
     expect(output).toMatch(
-      /not listed, though they import CSS: 1 file \(chunks only imported for their exports, which bring their CSS imports along\)\n {2}\.\/dist\/perspective-[\w-]+\.js\n {4}reason: imports "dummy-side-effects\/styles\.css", kept from the source\n {6}src\/a\.ts -> src\/perspective\.ts -> src\/table\.ts -> dummy-side-effects\/styles\.css/,
+      /\.\/dist\/perspective-[\w-]+\.js {2}\[HASHED CHUNK: shared chunk, not an entry\]\n {4}reason: still holds a CSS import, so a bundler that treats this chunk as side-effect-free could drop it even though the chunk is imported for its exports\n {4}reason: imports "dummy-side-effects\/styles\.css", kept from the source\n {6}src\/a\.ts -> src\/perspective\.ts -> src\/table\.ts -> dummy-side-effects\/styles\.css/,
     )
     expect(output).toContain(
       [

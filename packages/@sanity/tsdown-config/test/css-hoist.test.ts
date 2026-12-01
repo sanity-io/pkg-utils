@@ -178,7 +178,7 @@ describe('experimental.hoistCssImportsToEntry', () => {
       /\.\/dist\/b\.js\n {4}reason: imports "dummy-side-effects\/styles\.css", hoisted by sanity-css-hoist from (shared-[\w-]+\.js), which this entry loads with import\(\), so the stylesheet loads up front; \1 still carries it, since moving it out would change the order stylesheets run in\n/,
     )
     expect(output).toMatch(
-      /\.\/dist\/shared-[\w-]+\.js {2}\[HASHED CHUNK: shared chunk, not an entry\]\n {4}reason: imports "dummy-side-effects\/styles\.css", kept from the source: sanity-css-hoist leaves it in place, since moving it would change the order the stylesheets of a\.js run in\n {6}src\/a\.ts -> src\/shared\.ts -> dummy-side-effects\/styles\.css\n/,
+      /\.\/dist\/shared-[\w-]+\.js {2}\[HASHED CHUNK: shared chunk, not an entry\]\n {4}reason: still holds a CSS import, so a bundler that treats this chunk as side-effect-free could drop it even though the chunk is imported for its exports\n {4}reason: imports "dummy-side-effects\/styles\.css", kept from the source: sanity-css-hoist leaves it in place, since moving it would change the order the stylesheets of a\.js run in\n {6}src\/a\.ts -> src\/shared\.ts -> dummy-side-effects\/styles\.css\n/,
     )
   })
 })

@@ -1256,19 +1256,15 @@ function createBuildDoneHooks(options: {
         }
 
         const reasons = debugSideEffects.enabled ? new Map<string, SideEffectReason>() : undefined
-        const unlisted = debugSideEffects.enabled
-          ? new Map<string, {specifiers: string[]}>()
-          : undefined
         const sideEffects = collectSideEffects({
           cwd: packageRoot,
           outDir: resolved.outDir,
           chunks,
           chunkFacts: recordedChunkFacts(),
           reasons,
-          unlisted,
         })
-        if (reasons && unlisted) {
-          reportSideEffects({packageJsonPath, packageName: resolved.pkg?.name, reasons, unlisted})
+        if (reasons) {
+          reportSideEffects({packageJsonPath, packageName: resolved.pkg?.name, reasons})
         }
         const changed = writePackageSideEffects({packageJsonPath, sideEffects})
         if (changed) {

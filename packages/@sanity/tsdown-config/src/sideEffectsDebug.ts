@@ -190,7 +190,6 @@ export function reportSideEffects(options: {
   packageJsonPath: string
   packageName: string | undefined
   reasons: ReadonlyMap<string, SideEffectReason>
-  unlisted: ReadonlyMap<string, {specifiers: string[]}>
 }): void {
   const report = formatSideEffectsReport(options)
   if (lastReports.get(options.packageJsonPath) === report) return
@@ -202,9 +201,8 @@ function formatSideEffectsReport(options: {
   packageJsonPath: string
   packageName: string | undefined
   reasons: ReadonlyMap<string, SideEffectReason>
-  unlisted: ReadonlyMap<string, {specifiers: string[]}>
 }): string {
-  const {packageJsonPath, packageName, reasons, unlisted} = options
+  const {packageJsonPath, packageName, reasons} = options
   const packageRoot = path.dirname(packageJsonPath)
   const display = (id: string): string => displayModuleId(id, packageRoot)
   const formatChain = (chain: ModuleChain): string =>
@@ -232,6 +230,11 @@ function formatSideEffectsReport(options: {
         if (chunk?.chain.length) lines.push(`      ${formatChain(chunk.chain)}`)
         break
       case 'css-import':
+        if (reason.holdsCssImport) {
+          lines.push(
+            '    reason: still holds a CSS import, so a bundler that treats this chunk as side-effect-free could drop it even though the chunk is imported for its exports',
+          )
+        }
         if (reason.importedBareBy) {
           lines.push(
             `    reason: imported without bindings by ${reason.importedBareBy.join(', ')}, so a bundler could drop it`,
@@ -248,19 +251,6 @@ function formatSideEffectsReport(options: {
         break
       default:
         reason satisfies never
-    }
-  }
-  const skipped = [...unlisted].toSorted(([a], [b]) => a.localeCompare(b))
-  if (skipped.length > 0) {
-    lines.push(
-      `not listed, though they import CSS: ${skipped.length} file${skipped.length === 1 ? '' : 's'} (chunks only imported for their exports, which bring their CSS imports along)`,
-    )
-    for (const [file, {specifiers}] of skipped) {
-      lines.push(`  ${file}`)
-      const chunk = provenance.get(path.resolve(packageRoot, file))
-      for (const specifier of specifiers) {
-        lines.push(...explainCssImport(chunk, specifier, formatChain))
-      }
     }
   }
   return lines.join('\n')

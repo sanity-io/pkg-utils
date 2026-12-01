@@ -119,32 +119,32 @@ export type SideEffectReason =
       importedBareBy?: string[]
       /** For a chunk that isn't an entry: {@link ChunkSideEffectFacts.sideEffectOnlyCssModules}. */
       sideEffectOnlyCssModules?: string[]
+      /**
+       * The chunk isn't an entry and importers use its exports, but the emitted file still
+       * contains a CSS import. It stays listed: a bundler that treats the chunk as
+       * side-effect-free could drop that import.
+       */
+      holdsCssImport?: true
     }
 
 /**
  * Collects the side-effectful outputs of a build: CSS assets, vanilla-extract-style `.css.js`
- * chunks, and the JS files whose emitted code imports a stylesheet and that a consumer's bundler
- * could skip while the stylesheet is still needed:
+ * chunks, and every JS file whose emitted code still contains a CSS import.
  *
- * - entry chunks: a bundler skips a side-effect-free entry that only re-exports, linking the
- *   consumer straight to the chunk defining the export, so the entry's CSS import would be lost
- * - chunks another output file imports without bindings (`import "./chunk.js"`), which a
- *   bundler drops when the chunk is side-effect-free
- * - chunks holding a CSS import of a module that renders no exports: nothing a consumer uses
- *   brings that CSS along
- *
- * Any other chunk is only ever imported for the code of the modules importing its CSS: a bundler
- * includes it, and its CSS imports, whenever that code runs. A file without
- * {@link ChunkSideEffectFacts} (in `chunkFacts`) is listed like an entry. Paths are package-relative
- * with a leading `./` (e.g. `./dist/style.css`), matching the hand-maintained allowlists in
- * sanity-io/sanity#16494.
+ * A chunk imported for its exports stays listed while that import is still in the file. A
+ * bundler that treats the chunk as side-effect-free could drop the import even though it keeps
+ * the chunk for its exports. Hoisting can leave the import in place when moving it would change
+ * the order stylesheets run in; that chunk stays listed too. A chunk is left out only when its
+ * emitted code carries no CSS import, which is when it is imported for its exports alone. A file
+ * without {@link ChunkSideEffectFacts} (in `chunkFacts`) is listed like an entry. Paths are
+ * package-relative with a leading `./` (e.g. `./dist/style.css`), matching the hand-maintained
+ * allowlists in sanity-io/sanity#16494.
  *
  * Prefers scanning `outDir` on disk so dual-format builds and pkg-utils' CSS-then-canonical
  * waterfall see every file that exists when `build:done` runs. Falls back to the hook's
  * `chunks` when `outDir` is missing or unreadable.
  *
- * When `reasons` is passed, it receives why each listed path was listed, and `unlisted` the CSS
- * imports of the chunks left out.
+ * When `reasons` is passed, it receives why each listed path was listed.
  */
 export function collectSideEffects(options: {
   cwd: string
@@ -152,9 +152,8 @@ export function collectSideEffects(options: {
   chunks?: readonly RolldownChunk[]
   chunkFacts?: ReadonlyMap<string, ChunkSideEffectFacts>
   reasons?: Map<string, SideEffectReason>
-  unlisted?: Map<string, {specifiers: string[]}>
 }): PackageSideEffects {
-  const {cwd, reasons, unlisted} = options
+  const {cwd, reasons} = options
   const outDir = path.resolve(cwd, options.outDir)
   const files = listOutputFiles(outDir)
   const relativeFiles =
@@ -226,15 +225,19 @@ export function collectSideEffects(options: {
     const sideEffectOnlyCssModules = facts?.sideEffectOnlyCssModules.length
       ? facts.sideEffectOnlyCssModules
       : undefined
-    if (facts && !facts.isEntry && !importedBareBy && !sideEffectOnlyCssModules) {
-      unlisted?.set(normalized, {specifiers: [...specifiers]})
-      continue
-    }
+    // The import is still in the file, so the chunk stays listed. `holdsCssImport` marks the
+    // case a bundler could still drop: a non-entry imported for its exports, with nothing else
+    // forcing the chunk to run.
+    const holdsCssImport = Boolean(
+      facts && !facts.isEntry && !importedBareBy && !sideEffectOnlyCssModules,
+    )
     sideEffects.add(normalized)
     reasons?.set(normalized, {
       kind: 'css-import',
       specifiers: [...specifiers],
-      ...(facts && !facts.isEntry ? {importedBareBy, sideEffectOnlyCssModules} : {}),
+      ...(importedBareBy ? {importedBareBy} : {}),
+      ...(sideEffectOnlyCssModules ? {sideEffectOnlyCssModules} : {}),
+      ...(holdsCssImport ? {holdsCssImport: true} : {}),
     })
   }
 
