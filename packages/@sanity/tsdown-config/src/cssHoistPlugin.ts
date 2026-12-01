@@ -591,7 +591,7 @@ function lazyPredecessorsOf(
     const visit = (state: LazyState): void => {
       if (!styled.has(state.target)) return
       const id = precise
-        ? `${state.target}\n${[...state.evaluated].filter(tracked).sort().join('\n')}`
+        ? `${state.target}\n${[...state.evaluated].filter(tracked).toSorted().join('\n')}`
         : state.target
       const known = states.get(id)
       if (!known) {
