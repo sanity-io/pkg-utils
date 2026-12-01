@@ -412,39 +412,87 @@ function inRunOrder(
   imports: HoistedImport[],
   before: ReadonlyMap<string, ReadonlySet<string>> | undefined,
 ): HoistedImport[] {
-  const keys = new Set(imports.map(({target}) => target.key))
-  const first = (key: string): string[] =>
-    [...(before?.get(key) ?? [])].filter((other) => other !== key && keys.has(other))
-  /** The stylesheets that run before each one, directly or through others. */
-  const earlier = new Map<string, Set<string>>()
+  const keys = [...new Set(imports.map(({target}) => target.key))]
+  const known = new Set(keys)
+  const first = new Map(
+    keys.map((key) => [
+      key,
+      [...(before?.get(key) ?? [])].filter((other) => other !== key && known.has(other)),
+    ]),
+  )
+  const cycle = cyclesOf(keys, (key) => first.get(key)!)
+  /** Per cycle, its edges from the cycles that are not all placed yet. */
+  const waiting = new Int32Array(keys.length)
+  const holdsBack: number[][] = keys.map(() => [])
+  const unplaced = new Int32Array(keys.length)
   for (const key of keys) {
-    const found = new Set<string>()
-    const stack = [key]
-    while (stack.length > 0) {
-      for (const other of first(stack.pop()!)) {
-        if (found.has(other)) continue
-        found.add(other)
-        stack.push(other)
-      }
+    const own = cycle.get(key)!
+    for (const other of first.get(key)!) {
+      const earlier = cycle.get(other)!
+      if (earlier === own) continue
+      waiting[own]!++
+      holdsBack[earlier]!.push(own)
     }
-    earlier.set(key, found)
   }
+  for (const {target} of imports) unplaced[cycle.get(target.key)!]!++
 
   const pending = [...imports]
-  const placed = new Set<string>()
   const ordered: HoistedImport[] = []
   while (pending.length > 0) {
-    // What the rest of its cycle runs after holds it back too, the cycle itself doesn't
-    const ready = pending.findIndex(({target}) =>
-      [...earlier.get(target.key)!].every(
-        (other) => other === target.key || placed.has(other) || earlier.get(other)!.has(target.key),
-      ),
-    )
+    // What the rest of its cycle runs after holds it back too, the cycle itself doesn't: a cycle is
+    // ready once every other cycle that runs before it has been placed, and so has all of its own
+    const ready = pending.findIndex(({target}) => waiting[cycle.get(target.key)!] === 0)
     const [next] = pending.splice(ready, 1)
     ordered.push(next!)
-    placed.add(next!.target.key)
+    const own = cycle.get(next!.target.key)!
+    if (--unplaced[own]! > 0) continue
+    for (const later of holdsBack[own]!) waiting[later]!--
   }
   return ordered
+}
+
+/**
+ * The cycle each of `keys` is in, by the edges to the stylesheets that run before it: the keys
+ * that run before each other, directly or through others, share a number.
+ */
+function cyclesOf(keys: string[], first: (key: string) => string[]): Map<string, number> {
+  const cycle = new Map<string, number>()
+  const order = new Map<string, number>()
+  const low = new Map<string, number>()
+  const open: string[] = []
+  let cycles = 0
+  for (const start of keys) {
+    if (order.has(start)) continue
+    const walk: {key: string; next: number}[] = []
+    const enter = (key: string): void => {
+      order.set(key, order.size)
+      low.set(key, order.get(key)!)
+      open.push(key)
+      walk.push({key, next: 0})
+    }
+    enter(start)
+    while (walk.length > 0) {
+      const step = walk.at(-1)!
+      const edges = first(step.key)
+      if (step.next < edges.length) {
+        const other = edges[step.next++]!
+        if (!order.has(other)) enter(other)
+        else if (!cycle.has(other))
+          low.set(step.key, Math.min(low.get(step.key)!, order.get(other)!))
+        continue
+      }
+      walk.pop()
+      const parent = walk.at(-1)
+      if (parent) low.set(parent.key, Math.min(low.get(parent.key)!, low.get(step.key)!))
+      if (low.get(step.key) !== order.get(step.key)) continue
+      for (let member = open.pop()!; ; member = open.pop()!) {
+        cycle.set(member, cycles)
+        if (member === step.key) break
+      }
+      cycles++
+    }
+  }
+  return cycle
 }
 
 /**

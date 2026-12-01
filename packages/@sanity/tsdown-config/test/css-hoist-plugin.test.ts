@@ -792,6 +792,26 @@ describe('cssHoistPlugin', () => {
     )
   })
 
+  test('orders the CSS of a thousand nested lazy chunks like they run', () => {
+    const length = 1000
+    const chunks: Record<string, ChunkSpec> = {}
+    for (let index = 0; index < length; index++) {
+      const next = index + 1 < length ? `c${index + 1}.js` : undefined
+      chunks[`c${index}.js`] = {
+        isEntry: index === 0,
+        dynamicImports: next ? [next] : [],
+        code: `import "dep/c${index}.css";\n${next ? `export const load = () => import("./${next}");\n` : ''}`,
+      }
+    }
+    const {code} = run(chunks)
+
+    // Every stylesheet runs after the ones of the chunks that load it
+    const css = Array.from({length}, (_, index) => `import "dep/c${index}.css";\n`).join('')
+    expect(code['c0.js']).toBe(`${css}export const load = () => import("./c1.js");\n`)
+    expect(code['c1.js']).toBe('export const load = () => import("./c2.js");\n')
+    expect(code['c999.js']).toBe('')
+  })
+
   test('past the state budget, keeps what every way to a lazy chunk runs first', () => {
     const chunks: Record<string, ChunkSpec> = {
       'main.js': {
