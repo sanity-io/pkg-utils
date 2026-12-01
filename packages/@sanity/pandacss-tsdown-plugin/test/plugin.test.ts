@@ -908,6 +908,71 @@ describe('pandacssPlugin', () => {
     }
   })
 
+  test('keeps the CSS import for a double-hyphen class and an escaped newline', async () => {
+    const cwd = copyFixture(
+      'dashed-usage',
+      [
+        "import {defineConfig, type Config} from '@pandacss/dev'",
+        '',
+        'export default defineConfig({',
+        '  presets: [],',
+        '  preflight: false,',
+        "  include: ['./src/**/*.ts'],",
+        "  exclude: ['./src/**/*.test.ts'],",
+        "  outdir: 'styled-system',",
+        "  outExtension: 'js',",
+        "  importMap: '#styled-system',",
+        '  theme: {',
+        '    extend: {',
+        '      recipes: {',
+        "        button: {className: '--button', base: {display: 'flex'}},",
+        '      },',
+        '    },',
+        '  },',
+        "  utilities: {display: {}},",
+        '} satisfies Config)',
+        '',
+      ].join('\n'),
+    )
+    const sources: Record<string, string> = {
+      'box.ts':
+        "import {css} from '#styled-system/css'\n\nexport const box: string = css({display: 'flex'})\n",
+      'dashed.ts':
+        "import {button} from '#styled-system/recipes'\n\nexport const dashed: string = button()\n",
+      // The escape's letter sits against the class name in the emitted source (`"\ndisplay_flex"`).
+      'newline.ts':
+        "import {box} from './box.ts'\n\nexport const newline: string = '\\ndisplay_flex' + box\n",
+    }
+    for (const [file, source] of Object.entries(sources)) {
+      writeFileSync(path.join(cwd, 'src', file), source)
+    }
+    const bundle = await rolldown({
+      cwd,
+      input: Object.fromEntries(
+        ['dashed', 'newline'].map((name) => [name, path.join(cwd, 'src', `${name}.ts`)]),
+      ),
+      plugins: [pandacssPlugin({cwd, inject: true, transform: true})],
+    })
+    try {
+      const {output} = await bundle.generate({format: 'esm'})
+      const chunkCode = (name: string) => {
+        const chunk = output.find(
+          (item) => item.type === 'chunk' && item.isEntry && item.fileName === `${name}.js`,
+        )
+        if (!chunk || chunk.type !== 'chunk') expect.unreachable(`expected ${name}.js`)
+        return chunk.code
+      }
+      expect(chunkCode('dashed')).toContain('--button')
+      expect(chunkCode('dashed')).toContain('bundle.css')
+      const newline = chunkCode('newline')
+      expect(newline).toContain('\\ndisplay_flex')
+      expect(newline).toContain('bundle.css')
+    } finally {
+      await bundle.close()
+      rmSync(cwd, {recursive: true, force: true})
+    }
+  })
+
   test('emits the stylesheet an injected import loads, even when it ends up empty', async () => {
     // Without tokens, globals or a preflight, `css({})` extracts nothing. Rewritten, nothing in
     // the output refers to the stylesheet, so neither the import nor the file is emitted. Left to

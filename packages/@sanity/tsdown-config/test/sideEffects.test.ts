@@ -4,7 +4,12 @@ import path from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {build} from 'tsdown'
 import {afterEach, describe, expect, test} from 'vitest'
-import {collectSideEffects, writePackageSideEffects} from '../src/sideEffects.ts'
+import {
+  collectSideEffects,
+  recordedChunkFacts,
+  sideEffectsChunksPlugin,
+  writePackageSideEffects,
+} from '../src/sideEffects.ts'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const cssModulesFixture = path.resolve(__dirname, 'fixtures/css-modules-library')
@@ -178,6 +183,19 @@ describe('collectSideEffects', () => {
 function facts(isEntry: boolean, sideEffectOnlyCssModules: string[] = []) {
   return {isEntry, sideEffectOnlyCssModules}
 }
+
+describe('sideEffectsChunksPlugin', () => {
+  test('does not record facts while watching', () => {
+    const plugin = sideEffectsChunksPlugin()
+    const hook = plugin.generateBundle
+    if (hook === undefined || typeof hook === 'function') {
+      expect.unreachable('expected a generateBundle object hook')
+    }
+    const before = recordedChunkFacts().size
+    hook.handler.call({meta: {watchMode: true}} as never, {} as never, {} as never, false)
+    expect(recordedChunkFacts().size).toBe(before)
+  })
+})
 
 describe('collectSideEffects for chunks that are not entries', () => {
   test('lists every chunk whose emitted code still holds a CSS import', async () => {

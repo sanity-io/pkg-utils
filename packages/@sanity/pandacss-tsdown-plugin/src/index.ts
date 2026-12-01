@@ -89,9 +89,13 @@ const RE_DTS = /\.d\.[cm]?ts$/
  * escaped character (`\;`, `\{`, `\}`) is part of the selector, as in `.content_\"a\;b\"`.
  */
 const RE_CSS_SELECTOR = /(?:^|[{};])\s*((?:\\.|[^@{};\s\\])(?:\\.|[^{};\\])*)\{/g
-/** Matches a class selector, escapes included (`.hover\:c_red`, `.w_\[100px\]`, `.\31 0`). */
+/**
+ * Matches a class selector, escapes included (`.hover\:c_red`, `.w_\[100px\]`, `.\31 0`,
+ * `.--button`). A name may start with one or two hyphens, which is how a recipe `className`
+ * of `--button` is written.
+ */
 const RE_CSS_CLASS =
-  /\.((?:\\[0-9a-fA-F]{1,6}\s?|\\[^0-9a-fA-F\n]|-?[_a-zA-Z\u00A0-\uFFFF])(?:\\[0-9a-fA-F]{1,6}\s?|\\[^0-9a-fA-F\n]|[\w\u00A0-\uFFFF-])*)/g
+  /\.((?:\\[0-9a-fA-F]{1,6}\s?|\\[^0-9a-fA-F\n]|-{0,2}[_a-zA-Z\u00A0-\uFFFF])(?:\\[0-9a-fA-F]{1,6}\s?|\\[^0-9a-fA-F\n]|[\w\u00A0-\uFFFF-])*)/g
 /** Matches a CSS escape: a hex code point (with its optional trailing space) or an escaped character. */
 const RE_CSS_ESCAPE = /\\(?:([0-9a-fA-F]{1,6})\s?|(.))/g
 /**
@@ -1795,12 +1799,21 @@ function codeHasBoundedName(code: string, name: string): boolean {
   while (from <= code.length - name.length) {
     const at = code.indexOf(name, from)
     if (at < 0) return false
-    const before = code[at - 1] ?? ''
-    const after = code[at + name.length] ?? ''
-    if (!RE_NAME_CONTINUATION.test(before) && !RE_NAME_CONTINUATION.test(after)) return true
+    if (isNameBoundary(code, at - 1) && isNameBoundary(code, at + name.length)) return true
     from = at + 1
   }
   return false
+}
+
+/**
+ * Whether `index` is not part of a longer name. An escaped whitespace (`\n`, `\t`, `\r`) in the
+ * source counts: the letter of the escape sits against the name in `"\ncolor_brand"`.
+ */
+function isNameBoundary(code: string, index: number): boolean {
+  if (index < 0 || index >= code.length) return true
+  const char = code[index] ?? ''
+  if (!RE_NAME_CONTINUATION.test(char)) return true
+  return (char === 'n' || char === 't' || char === 'r') && code[index - 1] === '\\'
 }
 
 /** Whether rendered code refers to a class, token variable, keyframe or font face. */

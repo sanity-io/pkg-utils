@@ -80,6 +80,9 @@ export function sideEffectsChunksPlugin(): TsdownPlugin {
     generateBundle: {
       order: 'post',
       handler(outputOptions, bundle) {
+        // `build:done` ignores watch rebuilds, and hashed names change on every one of them.
+        // Recording here would keep a fact for every name that ever existed in the process.
+        if (this.meta.watchMode) return
         const chunks = Object.values(bundle).filter(
           (output): output is Rolldown.OutputChunk =>
             output.type === 'chunk' && !output.name.endsWith('.d') && !RE_DTS.test(output.fileName),
