@@ -87,7 +87,8 @@ function pin(pinned: Pinned, statement: ChunkStatement, entryFile: string): void
  * as an injected `bundle.css`), and when it runs after another entry chunk's styles in the
  * original order (a chunk that imports an entry, then a stylesheet). Neither happens behind an
  * `import()`, which runs after the entry and the entries it loads. But an entry's lazy CSS would
- * also run wherever another entry imports it: when that one runs a stylesheet after it, the
+ * also run wherever another entry imports it. When a stylesheet has to run before it there (one
+ * that entry runs later, or one that runs first when a chunk it loads with `import()` loads), the
  * lazy CSS stays where it is, and the entries that import it load it up front instead, after
  * their own. Lazy CSS loaded up front keeps the order the lazy chunks run it in. Imports of
  * external packages are not inspected, so a hoisted stylesheet can run before one that an
@@ -153,10 +154,7 @@ export function cssHoistPlugin(): TsdownPlugin {
         const lazyBefore: LazyBefore = new Map(
           entries.map(({fileName}) => [fileName, lazyPredecessors(graph, fileName)]),
         )
-        const followedBy = followedEntries(
-          graph,
-          entries.map(({fileName}) => fileName),
-        )
+        const followedBy = followedEntries(graph, lazyBefore)
 
         for (const entry of entries) {
           const {code, fileName: entryFile} = entry
@@ -277,9 +275,9 @@ type PlanStep =
  * has not run yet is collected like the rest instead, so its styles still run first: the
  * stylesheets of everything the entry loads later on load up front.
  *
- * In an entry in `followedBy`, whatever comes after its last import would run ahead of another
- * entry's stylesheets, so everything behind its `import()`s is pinned for that entry instead.
- * An entry that runs it collects those imports, after its own.
+ * In an entry in `followedBy`, whatever comes after its last import would run ahead of a
+ * stylesheet that has to run first in another entry, so everything behind its `import()`s is
+ * pinned for that entry instead. An entry that runs it collects those imports, after its own.
  * What the entry collects from behind its `import()`s is ordered like the lazy chunks run it.
  */
 function planEntry(
@@ -369,8 +367,8 @@ function planEntry(
   }
 
   // Everything that loads later runs after the entry and the entries it imports, so nothing
-  // there runs after another entry's styles that have not run yet. At the end of an entry that
-  // another one runs stylesheets after, it would run ahead of those, so it is pinned for that one
+  // there runs after another entry's styles that have not run yet. At the end of an entry in
+  // `followedBy`, it would run ahead of what another entry runs first, so it is pinned for that one
   const pinnedFor = followedBy.get(entryFile)
   if (pinnedFor === undefined) {
     // The lazy CSS of the entries this one runs that are pinned that way loads up front here
@@ -423,21 +421,58 @@ function inRunOrder(
 }
 
 /**
- * The entries that another entry runs a stylesheet after, mapped to the first such entry. CSS at
- * the end of one would run where it is imported, ahead of that stylesheet.
+ * The entries whose lazy CSS cannot go at their end, mapped to the first entry whose stylesheet
+ * order it would change there. Where another entry runs one, CSS at its end runs partway through
+ * that entry: too early when a stylesheet has to run first, one that the other entry runs later
+ * or one that runs first when a chunk the other entry loads with `import()` loads. An entry that
+ * keeps its lazy CSS in place leaves more of it to the entries that run it, so this repeats until
+ * no entry changes.
  */
-function followedEntries(graph: ChunkGraph, entries: string[]): Map<string, string> {
+function followedEntries(graph: ChunkGraph, lazyBefore: LazyBefore): Map<string, string> {
+  const entries = [...lazyBefore.keys()]
   const followedBy = new Map<string, string>()
-  for (const root of entries) {
-    /** The entries that have run since the last new stylesheet. */
-    let ran: string[] = []
-    for (const step of runSteps(graph, root)) {
-      if (step.kind === 'entry') {
-        ran.push(step.file)
-        continue
+  const lazyCss = (entry: string): string[] =>
+    followedBy.has(entry)
+      ? []
+      : planEntry(entry, graph, new Set(), new Map(), followedBy, lazyBefore).flatMap((step) =>
+          step.kind === 'dynamic' ? step.imports.map(({target}) => target.key) : [],
+        )
+  const roots = entries.map((root) => {
+    const steps = runSteps(graph, root)
+    const order = steps.flatMap((step) => (step.kind === 'css' ? [step.key] : []))
+    return {root, steps, order, before: lazyBefore.get(root)}
+  })
+
+  for (let changed = true; changed;) {
+    changed = false
+    const planned = new Map(entries.map((entry) => [entry, lazyCss(entry)]))
+    for (const {root, steps, order, before} of roots) {
+      const ran = new Set<string>()
+      for (const step of steps) {
+        if (step.kind === 'css') {
+          ran.add(step.key)
+          continue
+        }
+        if (followedBy.has(step.file)) continue
+        const placed = new Set(ran)
+        const fits = (planned.get(step.file) ?? []).every((key) => {
+          if (placed.has(key)) return true
+          // One of the root's own stylesheets runs after the ones before it there; lazy CSS runs
+          // after all of them, and after what runs before it when a chunk loaded with `import()` loads
+          const index = order.indexOf(key)
+          const first =
+            index === -1 ? [...order, ...(before?.get(key) ?? [])] : order.slice(0, index)
+          if (first.some((other) => !placed.has(other))) return false
+          placed.add(key)
+          return true
+        })
+        if (fits) {
+          for (const key of placed) ran.add(key)
+        } else {
+          followedBy.set(step.file, root)
+          changed = true
+        }
       }
-      for (const entry of ran) if (!followedBy.has(entry)) followedBy.set(entry, root)
-      ran = []
     }
   }
   return followedBy

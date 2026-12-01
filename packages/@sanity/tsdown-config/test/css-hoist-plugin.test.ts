@@ -610,6 +610,111 @@ describe('cssHoistPlugin', () => {
     )
   })
 
+  test('keeps lazy CSS out of an entry where a lazily loaded chunk runs other CSS first', () => {
+    const {code} = run({
+      'main.js': {
+        isEntry: true,
+        imports: ['b.js'],
+        dynamicImports: ['lazy.js'],
+        code: 'import "./b.js";\nexport const load = () => import("./lazy.js");\n',
+      },
+      'b.js': {
+        isEntry: true,
+        dynamicImports: ['c.js'],
+        code: 'export const load = () => import("./c.js");\n',
+      },
+      'c.js': {isEntry: true, code: 'import "dep/y.css";\n'},
+      'lazy.js': {
+        imports: ['b.js', 'c.js'],
+        code: 'import "./b.js";\nimport "dep/x.css";\nimport "./c.js";\n',
+      },
+    })
+
+    // At the end of `b.js`, `dep/y.css` would run in `main.js` before the `dep/x.css` that
+    // `lazy.js` runs first
+    expect(code['b.js']).toBe('export const load = () => import("./c.js");\n')
+    expect(code['main.js']).toBe(
+      'import "./b.js";\nimport "dep/x.css";\nimport "dep/y.css";\nexport const load = () => import("./lazy.js");\n',
+    )
+    expect(code['lazy.js']).toBe('import "./b.js";\nimport "./c.js";\n')
+  })
+
+  test('follows nested `import()`s to the CSS that has to run first', () => {
+    const {code} = run({
+      'main.js': {
+        isEntry: true,
+        imports: ['b.js'],
+        dynamicImports: ['outer.js'],
+        code: 'import "./b.js";\nexport const load = () => import("./outer.js");\n',
+      },
+      'b.js': {
+        isEntry: true,
+        dynamicImports: ['c.js'],
+        code: 'export const load = () => import("./c.js");\n',
+      },
+      'c.js': {isEntry: true, code: 'import "dep/y.css";\n'},
+      'outer.js': {
+        dynamicImports: ['inner.js'],
+        code: 'export const load = () => import("./inner.js");\n',
+      },
+      'inner.js': {imports: ['c.js'], code: 'import "dep/x.css";\nimport "./c.js";\n'},
+    })
+
+    expect(code['b.js']).toBe('export const load = () => import("./c.js");\n')
+    expect(code['main.js']).toBe(
+      'import "./b.js";\nimport "dep/x.css";\nimport "dep/y.css";\nexport const load = () => import("./outer.js");\n',
+    )
+  })
+
+  test('keeps lazy CSS at the end of an imported entry when nothing has to run first', () => {
+    const {code} = run({
+      'main.js': {
+        isEntry: true,
+        imports: ['b.js'],
+        dynamicImports: ['other.js'],
+        code: 'import "./b.js";\nexport const load = () => import("./other.js");\n',
+      },
+      'b.js': {
+        isEntry: true,
+        dynamicImports: ['c.js'],
+        code: 'export const load = () => import("./c.js");\n',
+      },
+      'c.js': {isEntry: true, code: 'import "dep/y.css";\n'},
+      'other.js': {code: 'import "dep/z.css";\n'},
+    })
+
+    // No lazy chunk runs `dep/z.css` before `dep/y.css`, so `b.js` loads its lazy CSS up front too
+    expect(code['b.js']).toBe('import "dep/y.css";\nexport const load = () => import("./c.js");\n')
+    expect(code['main.js']).toBe(
+      'import "./b.js";\nimport "dep/z.css";\nexport const load = () => import("./other.js");\n',
+    )
+  })
+
+  test('does not hold back lazy CSS that the importing entry runs itself', () => {
+    const {code} = run({
+      'main.js': {
+        isEntry: true,
+        imports: ['b.js'],
+        dynamicImports: ['other.js'],
+        code: 'import "./b.js";\nimport "dep/y.css";\nexport const load = () => import("./other.js");\n',
+      },
+      'b.js': {
+        isEntry: true,
+        dynamicImports: ['c.js'],
+        code: 'export const load = () => import("./c.js");\n',
+      },
+      'c.js': {isEntry: true, code: 'import "dep/y.css";\n'},
+      'other.js': {code: 'import "dep/z.css";\nimport "dep/y.css";\n'},
+    })
+
+    // `dep/y.css` has run in `main.js` by the time `other.js` loads, so `dep/z.css` stays after it
+    expect(code['b.js']).toBe('import "dep/y.css";\nexport const load = () => import("./c.js");\n')
+    expect(code['main.js']).toBe(
+      'import "./b.js";\nimport "dep/y.css";\nimport "dep/z.css";\nexport const load = () => import("./other.js");\n',
+    )
+    expect(code['other.js']).toBe('')
+  })
+
   test('puts hoisted CSS after the hashbang and directive prologue', () => {
     const {code} = run({
       'cli.js': {

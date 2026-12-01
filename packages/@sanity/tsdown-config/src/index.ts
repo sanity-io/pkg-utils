@@ -230,9 +230,11 @@ export interface PackageExperimentalOptions {
    *   `bundle.css` import `panda` injects), and when it runs after another entry's styles. Both
    *   only happen behind static imports; an entry that only loads such a chunk through
    *   `import()` still gets a copy, up front. But an entry's lazy CSS would also run wherever
-   *   another entry imports it: when that entry runs more stylesheets after it, the lazy CSS
-   *   stays in its chunk, and the importing entry loads it up front after its own instead. Lazy
-   *   CSS loaded up front keeps the order the lazy chunks run it in.
+   *   another entry imports it. When a stylesheet has to run before it there (one the importing
+   *   entry runs later, or one that runs first when a chunk the importing entry loads with
+   *   `import()` loads, however deep), the lazy CSS stays in its chunk, and the importing entry
+   *   loads it up front after its own instead. Lazy CSS loaded up front keeps the order the lazy
+   *   chunks run it in.
    * - Imports of external packages are not inspected, so a hoisted stylesheet can run before
    *   one that an external package imports itself.
    * - Only ESM output is rewritten, and a build with inline sourcemaps is left as it is.
