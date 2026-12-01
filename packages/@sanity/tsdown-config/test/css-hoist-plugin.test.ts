@@ -731,6 +731,27 @@ describe('cssHoistPlugin', () => {
     expect(code['outer.js']).toBe('export const load = () => import("./c.js");\n')
   })
 
+  test('does not count a stylesheet that a lazy chunk loaded on the way has run already', () => {
+    const {code} = run({
+      'main.js': {
+        isEntry: true,
+        dynamicImports: ['b.js', 'outer.js'],
+        code: 'export const b = () => import("./b.js");\nexport const outer = () => import("./outer.js");\n',
+      },
+      'b.js': {code: 'import "dep/b.css";\n'},
+      'outer.js': {
+        dynamicImports: ['inner.js'],
+        code: 'import "dep/a.css";\nexport const load = () => import("./inner.js");\n',
+      },
+      'inner.js': {code: 'import "dep/b.css";\nimport "dep/a.css";\n'},
+    })
+
+    // Loaded from `outer.js`, `inner.js` only runs `dep/b.css`, after `dep/a.css`
+    expect(code['main.js']).toBe(
+      'import "dep/a.css";\nimport "dep/b.css";\nexport const b = () => import("./b.js");\nexport const outer = () => import("./outer.js");\n',
+    )
+  })
+
   test('keeps lazy CSS at the end of an imported entry when nothing has to run first', () => {
     const {code} = run({
       'main.js': {

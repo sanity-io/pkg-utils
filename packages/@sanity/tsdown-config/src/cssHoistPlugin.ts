@@ -530,6 +530,7 @@ function runSteps(graph: ChunkGraph, root: string): RunStep[] {
 /**
  * For each stylesheet, the ones that run before it when a chunk that `root` can reach with
  * `import()`, however deep, loads: in that chunk, or in the lazy chunks loaded on the way to it.
+ * Only a way there that hasn't run the stylesheet yet counts, since it doesn't run again.
  */
 function lazyPredecessors(graph: ChunkGraph, root: string): ReadonlyMap<string, Set<string>> {
   const cssKeys = new Map<string, string[]>()
@@ -540,33 +541,47 @@ function lazyPredecessors(graph: ChunkGraph, root: string): ReadonlyMap<string, 
     cssKeys.set(file, keys)
     return keys
   }
-  /** For each chunk loaded with `import()`, the stylesheets that can have run by then. */
-  const ranBefore = new Map<string, Set<string>>()
-  const pending: string[] = []
-  const load = (from: string, ran: ReadonlySet<string>): void => {
-    for (const file of staticClosure(graph, from)) {
-      for (const target of graph.dynamicImports(file)) {
-        const known = ranBefore.get(target)
-        if (known && [...ran].every((key) => known.has(key))) continue
-        ranBefore.set(target, new Set([...(known ?? []), ...ran]))
-        pending.push(target)
-      }
-    }
+  const loads = new Map<string, string[]>()
+  const loadsOf = (file: string): string[] => {
+    const known = loads.get(file)
+    if (known) return known
+    const targets = [...staticClosure(graph, file)].flatMap((member) =>
+      graph.dynamicImports(member),
+    )
+    loads.set(file, targets)
+    return targets
   }
-  load(root, new Set())
-  while (pending.length > 0) {
-    const target = pending.pop()!
-    load(target, new Set([...ranBefore.get(target)!, ...keysOf(target)]))
-  }
+  const targets = new Set(loadsOf(root))
+  for (const target of targets) for (const next of loadsOf(target)) targets.add(next)
 
   const before = new Map<string, Set<string>>()
-  for (const [target, ran] of ranBefore) {
-    const keys = keysOf(target)
-    for (const [index, key] of keys.entries()) {
-      const first = before.get(key) ?? new Set()
-      for (const other of [...ran, ...keys.slice(0, index)]) if (other !== key) first.add(other)
-      before.set(key, first)
+  for (const key of new Set([...targets].flatMap(keysOf))) {
+    /** For each chunk loaded before `key` has run, the stylesheets that can have run by then. */
+    const ranBefore = new Map<string, Set<string>>()
+    const pending: string[] = []
+    const reach = (target: string, ran: ReadonlySet<string>): void => {
+      const known = ranBefore.get(target)
+      if (known && [...ran].every((other) => known.has(other))) return
+      ranBefore.set(target, new Set([...(known ?? []), ...ran]))
+      pending.push(target)
     }
+    for (const target of loadsOf(root)) reach(target, new Set())
+    while (pending.length > 0) {
+      const target = pending.pop()!
+      // What this chunk loads runs after `key`, if it runs it
+      if (keysOf(target).includes(key)) continue
+      const ran = new Set([...ranBefore.get(target)!, ...keysOf(target)])
+      for (const next of loadsOf(target)) reach(next, ran)
+    }
+
+    const first = new Set<string>()
+    for (const [target, ran] of ranBefore) {
+      const keys = keysOf(target)
+      const index = keys.indexOf(key)
+      if (index === -1) continue
+      for (const other of [...ran, ...keys.slice(0, index)]) first.add(other)
+    }
+    if (first.size > 0) before.set(key, first)
   }
   return before
 }
