@@ -1,5 +1,12 @@
 # @sanity/pkg-utils
 
+## 14.3.2
+
+### Patch Changes
+
+- Updated dependencies [[`c68e78a`](https://github.com/sanity-io/pkg-utils/commit/c68e78aeb0f537c6a2d24fd5b31b1c370533672e), [`c68e78a`](https://github.com/sanity-io/pkg-utils/commit/c68e78aeb0f537c6a2d24fd5b31b1c370533672e), [`c68e78a`](https://github.com/sanity-io/pkg-utils/commit/c68e78aeb0f537c6a2d24fd5b31b1c370533672e), [`c68e78a`](https://github.com/sanity-io/pkg-utils/commit/c68e78aeb0f537c6a2d24fd5b31b1c370533672e)]:
+  - @sanity/tsdown-config@0.35.2
+
 ## 14.3.1
 
 ### Patch Changes
