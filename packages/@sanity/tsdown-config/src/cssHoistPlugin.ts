@@ -567,18 +567,23 @@ function lazyPredecessorsOf(
     cssKeys.set(file, keys)
     return keys
   }
-  const files = [...graph.statements.keys()]
   /** The chunks that run a stylesheet, or load one that does, however deep. */
-  const styled = new Set(files.filter((file) => keysOf(file).length > 0))
-  for (let grown = true; grown;) {
-    grown = false
-    for (const file of files) {
-      if (styled.has(file)) continue
-      const loads = [...closureOf(file)].flatMap((member) => graph.dynamicImports(member))
-      if (!loads.some((target) => styled.has(target))) continue
-      styled.add(file)
-      grown = true
+  const styled = new Set<string>()
+  const importers = new Map<string, string[]>()
+  for (const [file, statements] of graph.statements) {
+    if (statements.some((statement) => statement.kind === 'css')) styled.add(file)
+    const imported = [
+      ...statements.flatMap((statement) => (statement.kind === 'chunk' ? [statement.file] : [])),
+      ...graph.dynamicImports(file),
+    ]
+    for (const target of imported) {
+      const known = importers.get(target)
+      if (known) known.push(file)
+      else importers.set(target, [file])
     }
+  }
+  for (const file of styled) {
+    for (const importer of importers.get(file) ?? []) styled.add(importer)
   }
   // Only a chunk with a stylesheet or an `import()` of its own changes what runs later
   const tracked = (file: string): boolean =>
