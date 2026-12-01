@@ -752,6 +752,42 @@ describe('cssHoistPlugin', () => {
     )
   })
 
+  test('does not count an `import()` of a chunk the entry has run as loading later', () => {
+    const {code} = run({
+      'main.js': {isEntry: true, imports: ['hub.js'], code: 'import "./hub.js";\n'},
+      'hub.js': {
+        dynamicImports: ['one.js', 'two.js'],
+        code: 'export const one = () => import("./one.js");\nexport const two = () => import("./two.js");\n',
+      },
+      'one.js': {imports: ['hub.js'], code: 'import "./hub.js";\nimport "dep/b.css";\n'},
+      'two.js': {code: 'import "dep/x.css";\nimport "dep/b.css";\n'},
+    })
+
+    // `hub.js` has run with `main.js`, so `two.js` doesn't load after `one.js` through it
+    expect(code['main.js']).toBe('import "./hub.js";\nimport "dep/x.css";\nimport "dep/b.css";\n')
+  })
+
+  test('does not count an `import()` of a lazy chunk loaded earlier as loading later', () => {
+    const {code} = run({
+      'main.js': {
+        isEntry: true,
+        dynamicImports: ['hub.js'],
+        code: 'export const load = () => import("./hub.js");\n',
+      },
+      'hub.js': {
+        dynamicImports: ['one.js', 'two.js'],
+        code: 'export const one = () => import("./one.js");\nexport const two = () => import("./two.js");\n',
+      },
+      'one.js': {imports: ['hub.js'], code: 'import "./hub.js";\nimport "dep/b.css";\n'},
+      'two.js': {code: 'import "dep/x.css";\nimport "dep/b.css";\n'},
+    })
+
+    // `hub.js` has run before `one.js` loads, so `two.js` doesn't load after `one.js` through it
+    expect(code['main.js']).toBe(
+      'import "dep/x.css";\nimport "dep/b.css";\nexport const load = () => import("./hub.js");\n',
+    )
+  })
+
   test('keeps lazy CSS at the end of an imported entry when nothing has to run first', () => {
     const {code} = run({
       'main.js': {
