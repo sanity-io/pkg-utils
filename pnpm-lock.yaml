@@ -236,8 +236,8 @@ snapshots:
 					"version": "0.158.0",
 				},
 				"playwright": {
-					"specifier": "^1.65.1",
-					"version": "1.65.1",
+					"specifier": "^1.65.2",
+					"version": "1.65.2",
 				},
 				"postcss": {
 					"specifier": "^8.5.34",
@@ -772,8 +772,8 @@ snapshots:
 		"css-playground/verify": {
 			"devDependencies": {
 				"playwright": {
-					"specifier": "^1.65.1",
-					"version": "1.65.1",
+					"specifier": "^1.65.2",
+					"version": "1.65.2",
 				},
 			},
 		},
@@ -12600,7 +12600,7 @@ snapshots:
 					"below": true,
 				},
 				"playwright": {
-					"version": "1.65.1",
+					"version": "1.65.2",
 					"below": true,
 				},
 			},
@@ -13050,7 +13050,7 @@ snapshots:
 				},
 				"playwright": {
 					"specifier": "^1.60.0",
-					"version": "1.65.1",
+					"version": "1.65.2",
 					"optional": true,
 				},
 			},
@@ -18224,7 +18224,7 @@ snapshots:
 			"peerDependencies": {
 				"playwright": {
 					"specifier": "*",
-					"version": "1.65.1",
+					"version": "1.65.2",
 				},
 				"vite": {
 					"version": "8.4.0",
@@ -26714,18 +26714,18 @@ snapshots:
 			},
 		},
 
-		"playwright-core@1.65.1": {
-			"integrity": "sha512-hqPpz7blSMPxWVdoeE1yiBSzXsKiVOd2k+kjCvmUywD2GPO2Dd9HfcWnq9NN0GHbNZDFgZ9JfBFr+X5/BLo0qw==",
+		"playwright-core@1.65.2": {
+			"integrity": "sha512-aHu9F46Mx5ha9iiB+VLZMUUtex3PBw4am9MHptc0IXaJhz++6YXsH96eEyThwCwMkIUiB8TdZcwXqnb3xKDzmA==",
 			"engines": {"node": ">=20"},
 			"hasBin": true,
 		},
 
-		"playwright@1.65.1": {
-			"integrity": "sha512-vJ1FuoOrNwOKHUIVEvSt3jT1L+wjjDpwhwIstKtfvTh8XIG4FG4bIFuvNdMxi81LGfAhUgUZleVFaOLY4RIUUw==",
+		"playwright@1.65.2": {
+			"integrity": "sha512-Bfg9lfUnqknFzjWrvz2GMckl656TWYwDHiR+T8MQK1V+Sp1D+ODuxpcsnMQ31BYH+LBiKs6kXRMInesqO8F41w==",
 			"engines": {"node": ">=20"},
 			"hasBin": true,
 			"dependencies": {
-				"playwright-core": "1.65.1",
+				"playwright-core": "1.65.2",
 			},
 		},
 
@@ -27651,7 +27651,7 @@ snapshots:
 				},
 				"playwright": {
 					"specifier": "^1.60.0",
-					"version": "1.65.1",
+					"version": "1.65.2",
 					"optional": true,
 				},
 				"redis": {
