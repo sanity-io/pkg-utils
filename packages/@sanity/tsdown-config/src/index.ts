@@ -1,8 +1,11 @@
+import {createRequire} from 'node:module'
 import path from 'node:path'
+import {pathToFileURL} from 'node:url'
 import type {PluginOptions as BabelReactCompilerPluginOptions} from 'babel-plugin-react-compiler'
 import type {CustomAtRules, TransformOptions as LightningCssTransformOptions} from 'lightningcss'
 import type {ReactCompilerOptions as OxcReactCompilerOptions} from 'oxc-transform-react'
 import {detect} from 'package-manager-detector/detect'
+import type * as RolldownExperimental from 'rolldown/experimental'
 import {
   defineConfig as defineTsdownConfig,
   mergeConfig,
@@ -973,7 +976,7 @@ async function resolvePackageConfig(
     // Lazy loaded, like `reactCompiler`, so `rolldown/experimental` is
     // only paid for when the option is enabled. `true` selects markdown — Rolldown's own
     // default is JSON, which is worse for humans and coding agents.
-    const {bundleAnalyzerPlugin} = await import('rolldown/experimental')
+    const {bundleAnalyzerPlugin} = await importTsdownRolldownExperimental()
     plugins.push(
       bundleAnalyzerPlugin({
         format: 'md',
@@ -1526,4 +1529,16 @@ function toDtsFile(file: string): string {
   return file.replace(RE_JS_FILE, (extension) =>
     extension === '.mjs' ? '.d.mts' : extension === '.cjs' ? '.d.cts' : '.d.ts',
   )
+}
+
+/**
+ * `rolldown/experimental` from the rolldown that tsdown builds with: a builtin plugin created by
+ * another rolldown copy is silently ignored, and tsdown can pin a different rolldown range than
+ * this package's own dependency.
+ */
+async function importTsdownRolldownExperimental(): Promise<typeof RolldownExperimental> {
+  const tsdownRequire = createRequire(import.meta.resolve('tsdown'))
+  const {href} = pathToFileURL(tsdownRequire.resolve('rolldown/experimental'))
+  const rolldownExperimental: typeof RolldownExperimental = await import(href)
+  return rolldownExperimental
 }
