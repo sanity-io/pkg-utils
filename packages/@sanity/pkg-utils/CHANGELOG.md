@@ -1,5 +1,16 @@
 # @sanity/pkg-utils
 
+## 14.3.5
+
+### Patch Changes
+
+- [#3886](https://github.com/sanity-io/pkg-utils/pull/3886) [`21fe384`](https://github.com/sanity-io/pkg-utils/commit/21fe3843c446d22c4325567562f97e80ae8e369d) Thanks [@stipsan](https://github.com/stipsan)! - fix(deps): update tsdown to ^0.23.8 and rolldown to ~1.4.0
+
+  `bundleAnalyzer` now loads Rolldown's analyzer plugin from the rolldown that tsdown builds with, so the report is still written when tsdown pins a different rolldown version than `@sanity/tsdown-config`.
+
+- Updated dependencies [[`21fe384`](https://github.com/sanity-io/pkg-utils/commit/21fe3843c446d22c4325567562f97e80ae8e369d)]:
+  - @sanity/tsdown-config@0.35.5
+
 ## 14.3.4
 
 ### Patch Changes
