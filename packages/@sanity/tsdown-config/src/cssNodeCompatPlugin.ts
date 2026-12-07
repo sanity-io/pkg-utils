@@ -83,12 +83,14 @@ export function cssNodeCompatPlugin(options: CssNodeCompatPluginOptions = {}): T
     api: {cssInjections},
 
     // Injection prepends the import through rolldown's native MagicString
-    // (`meta.magicString`), which keeps sourcemaps intact.
+    // (`meta.magicString`), which keeps sourcemaps intact. rolldown 1.4 always provides it and
+    // removed the option, while older hosts (still pinned by tsdown) only provide it behind it.
     options(inputOptions) {
-      if (!inject) return undefined
+      if (!inject || hasNativeMagicStringByDefault(this.meta.rolldownVersion)) return undefined
+      const nativeMagicStringOptIn = {nativeMagicString: true}
       return {
         ...inputOptions,
-        experimental: {...inputOptions.experimental, nativeMagicString: true},
+        experimental: {...inputOptions.experimental, ...nativeMagicStringOptIn},
       }
     },
 
@@ -189,8 +191,9 @@ export function cssNodeCompatPlugin(options: CssNodeCompatPluginOptions = {}): T
         magicString.prepend(statement)
         return magicString
       }
-      // Fallback when another `options` hook disabled `experimental.nativeMagicString`: the
-      // import is still injected, but the chunk's sourcemap can't be adjusted for it.
+      // Fallback for rolldown < 1.4 when another `options` hook disabled
+      // `experimental.nativeMagicString`: the import is still injected, but the chunk's
+      // sourcemap can't be adjusted for it.
       if (outputOptions.sourcemap) {
         this.warn(
           `[sanity-css-node-compat] rolldown's native magic-string is unavailable, so the CSS import injected into "${chunk.fileName}" shifts its sourcemap by one line.`,
@@ -245,6 +248,12 @@ export function cssNodeCompatPlugin(options: CssNodeCompatPluginOptions = {}): T
 function relativeImportPath(chunkFileName: string, cssFileName: string): string {
   const relativePath = path.posix.relative(path.posix.dirname(chunkFileName), cssFileName)
   return relativePath.startsWith('.') ? relativePath : `./${relativePath}`
+}
+
+/** Whether a rolldown version always passes `meta.magicString` to `renderChunk` (>= 1.4). */
+function hasNativeMagicStringByDefault(rolldownVersion: string): boolean {
+  const [major = 0, minor = 0] = rolldownVersion.split('.').map((part) => Number.parseInt(part))
+  return major > 1 || (major === 1 && minor >= 4)
 }
 
 interface ChunkGraphNode {

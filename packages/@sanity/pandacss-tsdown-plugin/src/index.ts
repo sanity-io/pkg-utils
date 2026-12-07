@@ -767,10 +767,13 @@ export function pandacssPlugin(options: Options = {}): PandacssPlugin {
           }
         }
       }
-      if (inject) {
+      // rolldown 1.4 always provides `meta.magicString` and removed the option, while older
+      // hosts (still pinned by tsdown and vite) only provide it behind this flag
+      if (inject && !hasNativeMagicStringByDefault(this.meta.rolldownVersion)) {
+        const nativeMagicStringOptIn = {nativeMagicString: true}
         nextOptions = {
           ...nextOptions,
-          experimental: {...nextOptions.experimental, nativeMagicString: true},
+          experimental: {...nextOptions.experimental, ...nativeMagicStringOptIn},
         }
       }
       return nextOptions === inputOptions ? undefined : nextOptions
@@ -896,9 +899,10 @@ export function pandacssPlugin(options: Options = {}): PandacssPlugin {
         else magicString.prepend(statement)
         return magicString
       }
-      // Fallback when another `options` hook disabled `experimental.nativeMagicString`: the
-      // import is still injected, but without the native magic-string the chunk's sourcemap
-      // can't be adjusted for it (rolldown reports it as SOURCEMAP_BROKEN as well).
+      // Fallback for rolldown < 1.4 when another `options` hook disabled
+      // `experimental.nativeMagicString`: the import is still injected, but without the native
+      // magic-string the chunk's sourcemap can't be adjusted for it (rolldown reports it as
+      // SOURCEMAP_BROKEN as well).
       if (outputOptions.sourcemap) {
         this.warn(
           `[pandacss] rolldown's native magic-string is unavailable (another plugin's \`options\` hook may have disabled \`experimental.nativeMagicString\`), so the CSS import injected into "${chunk.fileName}" shifts its sourcemap by one line.`,
@@ -1492,6 +1496,12 @@ function prologueEnd(code: string): number {
     if (!directive) return offset
     offset += directive[0].length
   }
+}
+
+/** Whether a rolldown version always passes `meta.magicString` to `renderChunk` (>= 1.4). */
+function hasNativeMagicStringByDefault(rolldownVersion: string): boolean {
+  const [major = 0, minor = 0] = rolldownVersion.split('.').map((part) => Number.parseInt(part))
+  return major > 1 || (major === 1 && minor >= 4)
 }
 
 /**

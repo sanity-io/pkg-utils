@@ -662,20 +662,21 @@ describe('pandacssPlugin', () => {
   })
 
   test('keeps the directive prologue on the string fallback, and warns about the sourcemap', async () => {
-    // Without rolldown's native magic-string (another plugin's `options` hook turned it off),
-    // the load is spliced into the code at the same offset
-    const withoutNativeMagicString: Plugin = {
-      name: 'without-native-magic-string',
-      options: (inputOptions) => ({
-        ...inputOptions,
-        experimental: {...inputOptions.experimental, nativeMagicString: false},
-      }),
+    // Without rolldown's native magic-string (rolldown < 1.4 with another plugin's `options`
+    // hook turning it off), the load is spliced into the code at the same offset. rolldown 1.4
+    // always provides it, so the plugin's `renderChunk` gets the meta without it here.
+    const plugin = pandacssPlugin({cwd: fixtureDir, inject: true})
+    const {renderChunk} = plugin
+    if (typeof renderChunk !== 'function') throw new Error('Expected a `renderChunk` function')
+    plugin.renderChunk = function (code, chunk, outputOptions, meta) {
+      const metaWithoutMagicString = Object.create(meta, {magicString: {value: undefined}})
+      return renderChunk.call(this, code, chunk, outputOptions, metaWithoutMagicString)
     }
     const warnings: string[] = []
     const bundle = await rolldown({
       cwd: fixtureDir,
       input: path.join(fixtureDir, 'src/strict.ts'),
-      plugins: [pandacssPlugin({cwd: fixtureDir, inject: true}), withoutNativeMagicString],
+      plugins: [plugin],
       onLog(level, log) {
         if (level === 'warn') warnings.push(log.message)
       },
