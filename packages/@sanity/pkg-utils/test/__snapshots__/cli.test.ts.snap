@@ -3825,7 +3825,7 @@ function optionsFromFile(opts, file) {
 		contentType: file.type
 	}, opts);
 }
-var name = "@sanity/client", version = "8.17.0", defaults_default = (obj, defaults) => Object.keys(defaults).concat(Object.keys(obj)).reduce((target, prop) => (target[prop] = obj[prop] === void 0 ? defaults[prop] : obj[prop], target), {});
+var name = "@sanity/client", version = "8.18.0", defaults_default = (obj, defaults) => Object.keys(defaults).concat(Object.keys(obj)).reduce((target, prop) => (target[prop] = obj[prop] === void 0 ? defaults[prop] : obj[prop], target), {});
 const pick = (obj, props) => props.reduce((selection, prop) => (obj[prop] === void 0 || (selection[prop] = obj[prop]), selection), {}), REQUIRED_GLOBALS = [
 	"Event",
 	"EventTarget",
@@ -6348,14 +6348,6 @@ var ObservableReleasesClient = class {
 	transaction(operations) {
 		return new ObservableTransaction(operations, this);
 	}
-	/**
-	* Perform action operations against the configured dataset
-	*
-	* @category Mutations
-	*
-	* @param operations - Action operation(s) to execute
-	* @param options - Action options
-	*/
 	action(operations, options) {
 		return _actionObservable(this, this.#httpRequest, operations, options);
 	}
@@ -6673,15 +6665,6 @@ var ObservableReleasesClient = class {
 	transaction(operations) {
 		return new Transaction(operations, this);
 	}
-	/**
-	* Perform action operations against the configured dataset
-	* Returns a promise that resolves to the transaction result
-	*
-	* @category Mutations
-	*
-	* @param operations - Action operation(s) to execute
-	* @param options - Action options
-	*/
 	action(operations, options) {
 		return _action(this, this.#httpRequest, operations, options);
 	}
