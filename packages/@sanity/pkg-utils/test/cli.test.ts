@@ -4,8 +4,8 @@ import {describe, expect, test} from 'vitest'
 import {spawnProject, type SpawnedProject} from './env/spawnProject'
 
 /**
- * Finds the single `dist` file matching `pattern` — shared (non-entry) chunks carry a content
- * hash in their filenames, so tests locate them by prefix instead of a fixed path.
+ * Finds the single `dist` file matching `pattern` — shared (non-entry) chunks carry a hash in
+ * their filenames, so tests locate them by prefix instead of a fixed path.
  */
 async function findDistFile(
   project: SpawnedProject,
@@ -19,7 +19,7 @@ async function findDistFile(
 }
 
 /**
- * Replaces the content hash in the filenames of the shared chunks a chunk loads with `[hash]`,
+ * Replaces the hash in the filenames of the shared chunks a chunk loads with `[hash]`,
  * and sorts its leading `require()` statements for them. Rolldown orders chunk imports by
  * execution order before 1.2.16 and by source order since (rolldown/rolldown#11298), and the
  * hash of a chunk follows from the order of its own imports, so both differ between the patch
@@ -518,7 +518,7 @@ describe.skipIf(process.platform === 'win32')('cli', () => {
     expect(await project.readFile('dist/b.d.cts')).toMatchSnapshot('./dist/b.d.cts')
     expect(await project.readFile('dist/b.js')).toMatchSnapshot('./dist/b.js')
     expect(await project.readFile('dist/b.d.ts')).toMatchSnapshot('./dist/b.d.ts')
-    // Shared (non-entry) chunks carry a content hash, so they can never take an entry's
+    // Shared (non-entry) chunks carry a hash, so they can never take an entry's
     // filename (https://github.com/sanity-io/ui/issues/2262); entries keep stable names
     expect(await project.readFile(await findDistFile(project, /^c-[\w-]+\.cjs$/))).toMatchSnapshot(
       './dist/c-[hash].cjs',
@@ -719,7 +719,7 @@ describe.skipIf(process.platform === 'win32')('cli', () => {
     expect(distChunksColorInput).toContain('styled.input.attrs({')
     // React Compiler memoizes the component through its runtime cache
     expect(distChunksColorInput).toContain('$ = c(')
-    // The index has a lazy loaded import to the (content-hashed) chunk
+    // The index has a lazy loaded import to the (hashed) chunk
     expect(distIndexJs).toMatch(/lazy\(\(\) => import\("\.\/ColorInput-[\w-]+\.js"\)\)/)
     // The index d.ts inlines props that comes from the lazy loaded chunk
     expect(distIndexDts).toContain('interface ColorOptions')
