@@ -649,7 +649,7 @@ function ColorInput(props) {
 }
 export { ColorInput as default };
 
-//# sourceMappingURL=ColorInput-C5yybDQd.js.map"
+//# sourceMappingURL=ColorInput-bfddc94a.js.map"
 `;
 
 exports[`cli > should build \`sanity-plugin-with-styled-components\` package > ./dist/index.d.ts 1`] = `
@@ -689,7 +689,7 @@ exports[`cli > should build \`sanity-plugin-with-styled-components\` package > .
 import { definePlugin, defineType } from "sanity";
 import { lazy } from "react";
 /** @public */
-const ColorInput = lazy(() => import("./ColorInput-C5yybDQd.js")), colorType = defineType({
+const ColorInput = lazy(() => import("./ColorInput-bfddc94a.js")), colorType = defineType({
 	name: "color",
 	type: "string",
 	title: "Color",
@@ -751,12 +751,12 @@ export declare const VERSION = "1.0.0";
 
 exports[`cli > should build \`ts-namespace-reexport\` package > ./dist/extra.d.ts 1`] = `
 "/** @alpha */
-import { t as inner_d_exports } from "./inner-D1-PJpcA.js";
+import { t as inner_d_exports } from "./inner-8c5645cf.js";
 export { inner_d_exports as inner };"
 `;
 
 exports[`cli > should build \`ts-namespace-reexport\` package > ./dist/index.d.ts 1`] = `
-"import { t as inner_d_exports } from "./inner-D1-PJpcA.js";
+"import { t as inner_d_exports } from "./inner-8c5645cf.js";
 declare namespace other_d_exports {
   export { answer };
 }
@@ -795,14 +795,14 @@ export declare const VERSION = "1.0.0";
 
 exports[`cli > should build \`ts-rolldown\` package > ./dist/a.cjs 1`] = `
 "Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
-const require_c = require("./c-BvDN-3r-.cjs");
+const require_c = require("./c-15e6fde2.cjs");
 exports.a = "a", exports.c = require_c.t;
 
 //# sourceMappingURL=a.cjs.map"
 `;
 
 exports[`cli > should build \`ts-rolldown\` package > ./dist/a.d.cts 1`] = `
-"import { t as c } from "./c-a-K4g7IH.cjs";
+"import { t as c } from "./c-102fadae.cjs";
 /** @public */
 export declare const a = "a";
 export { c };
@@ -810,7 +810,7 @@ export { c };
 `;
 
 exports[`cli > should build \`ts-rolldown\` package > ./dist/a.d.ts 1`] = `
-"import { t as c } from "./c-C8e3DKKk.js";
+"import { t as c } from "./c-102fadae.js";
 /** @public */
 export declare const a = "a";
 export { c };
@@ -818,7 +818,7 @@ export { c };
 `;
 
 exports[`cli > should build \`ts-rolldown\` package > ./dist/a.js 1`] = `
-"import { t as c } from "./c-SgNOjJhM.js";
+"import { t as c } from "./c-15e6fde2.js";
 /** @public */
 const a = "a";
 export { a, c };
@@ -828,14 +828,14 @@ export { a, c };
 
 exports[`cli > should build \`ts-rolldown\` package > ./dist/b.cjs 1`] = `
 "Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
-const require_c = require("./c-BvDN-3r-.cjs");
+const require_c = require("./c-15e6fde2.cjs");
 exports.b = "b", exports.c = require_c.t;
 
 //# sourceMappingURL=b.cjs.map"
 `;
 
 exports[`cli > should build \`ts-rolldown\` package > ./dist/b.d.cts 1`] = `
-"import { t as c } from "./c-a-K4g7IH.cjs";
+"import { t as c } from "./c-102fadae.cjs";
 /** @public */
 export declare const b = "b";
 export { c };
@@ -843,7 +843,7 @@ export { c };
 `;
 
 exports[`cli > should build \`ts-rolldown\` package > ./dist/b.d.ts 1`] = `
-"import { t as c } from "./c-C8e3DKKk.js";
+"import { t as c } from "./c-102fadae.js";
 /** @public */
 export declare const b = "b";
 export { c };
@@ -851,7 +851,7 @@ export { c };
 `;
 
 exports[`cli > should build \`ts-rolldown\` package > ./dist/b.js 1`] = `
-"import { t as c } from "./c-SgNOjJhM.js";
+"import { t as c } from "./c-15e6fde2.js";
 /** @public */
 const b = "b";
 export { b, c };
@@ -867,21 +867,21 @@ exports[`cli > should build \`ts-rolldown\` package > ./dist/c-[hash].cjs 1`] = 
 	}
 });
 
-//# sourceMappingURL=c-BvDN-3r-.cjs.map"
+//# sourceMappingURL=c-15e6fde2.cjs.map"
 `;
 
 exports[`cli > should build \`ts-rolldown\` package > ./dist/c-[hash].d.cts 1`] = `
 "/** @public */
 declare const c = "c";
 export { c as t };
-//# sourceMappingURL=c-a-K4g7IH.d.cts.map"
+//# sourceMappingURL=c-102fadae.d.cts.map"
 `;
 
 exports[`cli > should build \`ts-rolldown\` package > ./dist/c-[hash].d.ts 1`] = `
 "/** @public */
 declare const c = "c";
 export { c as t };
-//# sourceMappingURL=c-C8e3DKKk.d.ts.map"
+//# sourceMappingURL=c-102fadae.d.ts.map"
 `;
 
 exports[`cli > should build \`ts-rolldown\` package > ./dist/c-[hash].js 1`] = `
@@ -889,7 +889,7 @@ exports[`cli > should build \`ts-rolldown\` package > ./dist/c-[hash].js 1`] = `
 const c = "c";
 export { c as t };
 
-//# sourceMappingURL=c-SgNOjJhM.js.map"
+//# sourceMappingURL=c-15e6fde2.js.map"
 `;
 
 exports[`cli > should build \`ts-rolldown\` package > ./dist/index.cjs 1`] = `
