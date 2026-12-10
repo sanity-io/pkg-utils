@@ -1505,8 +1505,8 @@ snapshots:
 		"playground/sanity-plugin-with-styled-components": {
 			"dependencies": {
 				"@sanity/ui": {
-					"specifier": "^4.4.14",
-					"version": "4.4.14",
+					"specifier": "^4.4.16",
+					"version": "4.4.16",
 				},
 				"react-compiler-runtime": {
 					"specifier": "^1.0.0",
@@ -14262,7 +14262,7 @@ snapshots:
 			"dependencies": {
 				"@sanity/client": "8.18.0",
 				"@sanity/icons": "5.4.1",
-				"@sanity/ui": "4.4.14",
+				"@sanity/ui": "4.4.16",
 				"react-rx": "7.1.0",
 				"rxjs": "7.8.2",
 				"ui5": "@sanity/ui@5.0.0-alpha.28",
@@ -15415,8 +15415,8 @@ snapshots:
 			},
 		},
 
-		"@sanity/ui@4.4.14": {
-			"integrity": "sha512-FWPcRFG8+vPNoqskQWj93PZiIAC5xN3yTu1cYEvVVJjJEebq2lC4WFprwG1+8bm4ZkEVeTFOkrgk3tuiouYnPg==",
+		"@sanity/ui@4.4.16": {
+			"integrity": "sha512-jLcBx4M+wxxQSEAtDEqiTOCBnsdx/eRK5WlvBWNFvmt3eQwQPwvgbpAsfApmgXTPLyi6snykHYAq8DbLwvKMjg==",
 			"engines": {"node": ">=22.12"},
 			"peerDependencies": {
 				"react": {
@@ -15442,7 +15442,7 @@ snapshots:
 				"@sanity/icons": "5.4.1",
 				"clsx": "2.1.1",
 				"csstype": "3.2.3",
-				"motion": "14.14.0",
+				"motion": "15.0.2",
 				"react-is": "19.3.1",
 				"react-refractor": "4.0.0",
 				"use-effect-event": "2.0.4",
@@ -22082,6 +22082,31 @@ snapshots:
 			},
 		},
 
+		"framer-motion@15.0.2": {
+			"integrity": "sha512-/yY8W6Fkgno4UreORp3I/DzVa2IBCjMWEZ4/c0QdYApKpsBaVY1eRRVbLMh1DviJsZvl/hCDCkrjMGXec2dgsw==",
+			"peerDependencies": {
+				"react": {
+					"specifier": "^18.0.0 || ^19.0.0",
+					"version": "19.3.1",
+					"optional": true,
+				},
+				"react-dom": {
+					"specifier": "^18.0.0 || ^19.0.0",
+					"version": "19.3.1",
+					"optional": true,
+				},
+				"remix": {
+					"specifier": "^3.1.0",
+					"version": "3.4.0",
+					"optional": true,
+				},
+			},
+			"dependencies": {
+				"motion-dom": "15.0.2",
+				"motion-utils": "15.0.0",
+			},
+		},
+
 		"fresh@0.5.2": {
 			"integrity": "sha512-zJ2mQYM18rEFOudeV4GShTGIQ7RbzA7ozbU9I/XBpm7kqgMywgmylMwXHxZJmkVoYkna9d2pVXVXPdYTP9ej8Q==",
 			"engines": {"node": ">= 0.6"},
@@ -25078,8 +25103,19 @@ snapshots:
 			},
 		},
 
+		"motion-dom@15.0.2": {
+			"integrity": "sha512-fFpgpfgrANJ7Xp+MY7USe//PCHPXMsWOq7udKFP0qhNLsv8+r/vTm3qTMQZL5NWKNtxBltDUNvIA2UZMFCql9g==",
+			"dependencies": {
+				"motion-utils": "15.0.0",
+			},
+		},
+
 		"motion-utils@14.7.0": {
 			"integrity": "sha512-woO0/Nb7ys75f94fjvQi/6leiHGvZUYkeHUPEZ3vxsV+9OpEVhkxp01x8MlRwX0zt31EqgXsKDAoBoJLC148Tw==",
+		},
+
+		"motion-utils@15.0.0": {
+			"integrity": "sha512-n1UOgSR8ec3XouH9/QG9JCPYgnzzETEAYtbb1CzMHgm2n2hz+udAY30PzyecDOsSBd8Mh7ZdOq3VwyqQieAnFg==",
 		},
 
 		"motion@14.14.0": {
@@ -25104,6 +25140,30 @@ snapshots:
 			"dependencies": {
 				"framer-motion": "14.14.0",
 				"tslib": "2.9.1",
+			},
+		},
+
+		"motion@15.0.2": {
+			"integrity": "sha512-rMvRwalAK0f36b/6QJKeGQIPTJrkqt54+Nf2bXsxouavWMt7T+bRvWe7k43do1S+GXYWINNHkOuAUGRNXF5fhg==",
+			"peerDependencies": {
+				"react": {
+					"specifier": "^18.0.0 || ^19.0.0",
+					"version": "19.3.1",
+					"optional": true,
+				},
+				"react-dom": {
+					"specifier": "^18.0.0 || ^19.0.0",
+					"version": "19.3.1",
+					"optional": true,
+				},
+				"remix": {
+					"specifier": "^3.1.0",
+					"version": "3.4.0",
+					"optional": true,
+				},
+			},
+			"dependencies": {
+				"framer-motion": "15.0.2",
 			},
 		},
 
@@ -28463,7 +28523,7 @@ snapshots:
 				"@sanity/sdk-react": "3.19.0",
 				"@sanity/telemetry": "1.1.0",
 				"@sanity/types": "6.27.0",
-				"@sanity/ui": "4.4.14",
+				"@sanity/ui": "4.4.16",
 				"@sanity/util": "6.27.0",
 				"@sanity/uuid": "3.0.3",
 				"@sanity/validation": "6.27.0",
