@@ -2016,12 +2016,14 @@ function getDate() {
 function formatArgs(diff, args) {
 	let { namespace: name, useColors } = this;
 	if (useColors) {
-		let c = this.color, colorCode = \`\\u{1B}[3\${c < 8 ? c : \`8;5;\${c}\`}\`, prefix = \`  \${colorCode};1m\${name} \\u{1B}[0m\`;
-		args[0] = prefix + args[0].split("\\n").join(\`\\n\${prefix}\`), args.push(\`\${colorCode}m+\${this.humanize(diff)}\\u{1B}[0m\`);
+		let c = this.color, colorCode = \`[3\${c < 8 ? c : \`8;5;\${c}\`}\`, prefix = \`  \${colorCode};1m\${name} [0m\`;
+		args[0] = prefix + args[0].split("\\n").join(\`
+\${prefix}\`), args.push(\`\${colorCode}m+\${this.humanize(diff)}[0m\`);
 	} else args[0] = \`\${getDate()}\${name} \${args[0]}\`;
 }
 function log$1(...args) {
-	process.stderr.write(\`\${(0, node_util.formatWithOptions)(this.inspectOpts, ...args)}\\n\`);
+	process.stderr.write(\`\${(0, node_util.formatWithOptions)(this.inspectOpts, ...args)}
+\`);
 }
 const defaultOptions$1 = {
 	useColors: useColors(),
@@ -4447,7 +4449,7 @@ function removed(name) {
 async function drainByCreatedAt(fetch, filter, params, options) {
 	let all = [], cursor;
 	for (;;) {
-		let page = await fetch(\`*[\${cursor ? \`\${filter} && (_createdAt > \\$c || (_createdAt == \\$c && _id > \\$i))\` : filter}] | order(_createdAt asc, _id asc) [0...200]\`, cursor ? {
+		let page = await fetch(\`*[\${cursor ? \`\${filter} && (_createdAt > $c || (_createdAt == $c && _id > $i))\` : filter}] | order(_createdAt asc, _id asc) [0...200]\`, cursor ? {
 			...params,
 			...cursor
 		} : params, options);
@@ -6795,7 +6797,8 @@ exp.requester, exp.createClient, exports.RemoveIcon = RemoveIcon, Object.defineP
 `;
 
 exports[`cli > should build \`ts-rolldown-bundle-dev-dependency\` package > ./dist/index.d.cts 1`] = `
-"/// <reference path="operators/index.d.ts" />
+"/// <reference lib="esnext.asynciterable" />
+/// <reference path="operators/index.d.ts" />
 /// <reference path="testing/index.d.ts" />
 import { ForwardRefExoticComponent, RefAttributes, SVGProps } from "react";
 import { SanityLogo } from "@sanity/logos";
@@ -6895,7 +6898,8 @@ export { SanityLogo, validateApiPerspective };
 `;
 
 exports[`cli > should build \`ts-rolldown-bundle-dev-dependency\` package > ./dist/index.d.ts 1`] = `
-"/// <reference path="operators/index.d.ts" />
+"/// <reference lib="esnext.asynciterable" />
+/// <reference path="operators/index.d.ts" />
 /// <reference path="testing/index.d.ts" />
 import { ForwardRefExoticComponent, RefAttributes, SVGProps } from "react";
 import { SanityLogo } from "@sanity/logos";
