@@ -1,5 +1,11 @@
 # @sanity/tsdown-config
 
+## 0.35.6
+
+### Patch Changes
+
+- [#3899](https://github.com/sanity-io/pkg-utils/pull/3899) [`a9a732e`](https://github.com/sanity-io/pkg-utils/commit/a9a732e24553628533a0a4fa4fc30e95a95f66f5) Thanks [@squiggler-app](https://github.com/apps/squiggler-app)! - fix(deps): update tsdown to ^0.23.9
+
 ## 0.35.5
 
 ### Patch Changes
