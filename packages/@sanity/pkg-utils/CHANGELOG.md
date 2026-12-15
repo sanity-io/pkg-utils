@@ -1,5 +1,11 @@
 # @sanity/pkg-utils
 
+## 14.3.7
+
+### Patch Changes
+
+- [#3912](https://github.com/sanity-io/pkg-utils/pull/3912) [`ef43651`](https://github.com/sanity-io/pkg-utils/commit/ef43651f0e657f5ba4fc06d1fd302397d3a158c7) Thanks [@squiggler-app](https://github.com/apps/squiggler-app)! - fix(deps): update dependency globby to v17
+
 ## 14.3.6
 
 ### Patch Changes
