@@ -1006,8 +1006,8 @@ snapshots:
 					"version": "6.0.1",
 				},
 				"globby": {
-					"specifier": "^16.2.4",
-					"version": "16.2.4",
+					"specifier": "^17.0.0",
+					"version": "17.0.0",
 				},
 				"mkdirp": {
 					"specifier": "^3.0.1",
@@ -22361,6 +22361,19 @@ snapshots:
 				"is-path-inside": "4.0.0",
 				"micromatch": "4.0.8",
 				"slash": "5.1.0",
+				"unicorn-magic": "0.4.1",
+			},
+		},
+
+		"globby@17.0.0": {
+			"integrity": "sha512-g9tl6XCKBsYsGAuKvg8BismI/a8cx+hG0vnrLnX6yHv8AiHRJG6RguvnpMTY3H/JW1ahfBy7v++GvnoDIZKI/w==",
+			"engines": {"node": ">=22"},
+			"dependencies": {
+				"@sindresorhus/merge-streams": "4.0.0",
+				"fast-glob": "3.3.3",
+				"ignore": "7.0.17",
+				"is-path-inside": "4.0.0",
+				"micromatch": "4.0.8",
 				"unicorn-magic": "0.4.1",
 			},
 		},
