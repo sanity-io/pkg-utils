@@ -1106,8 +1106,8 @@ snapshots:
 			"name": "@sanity/tsdown-config",
 			"dependencies": {
 				"@microsoft/api-extractor": {
-					"specifier": "^7.60.2",
-					"version": "7.60.2",
+					"specifier": "^7.61.1",
+					"version": "7.61.1",
 				},
 				"@microsoft/tsdoc-config": {
 					"specifier": "^0.18.3",
@@ -7375,8 +7375,8 @@ snapshots:
 			},
 		},
 
-		"@microsoft/api-extractor-model@7.33.17": {
-			"integrity": "sha512-wgwh//FGNsKXgJ6SS3587gfJrAOjfqD5nfWCZLtsB7CTTn8E+dynemhPgVoGwqgpGVPRQaXGWeuwBo8WTtcVJw==",
+		"@microsoft/api-extractor-model@7.33.19": {
+			"integrity": "sha512-29EDAd2Dl//5nYHI4PrU3B1Reh/ks2WvkUWsMrZBqdHhRrZP8yZ4CJXRBku0MceuoFN62a2Ay0LgUXm/vosteA==",
 			"engines": {"node": ">=20.9.0"},
 			"peerDependencies": {
 				"@types/node": {
@@ -7387,12 +7387,12 @@ snapshots:
 			"dependencies": {
 				"@microsoft/tsdoc": "0.17.1",
 				"@microsoft/tsdoc-config": "0.18.3",
-				"@rushstack/node-core-library": "5.25.3",
+				"@rushstack/node-core-library": "5.25.5",
 			},
 		},
 
-		"@microsoft/api-extractor@7.60.2": {
-			"integrity": "sha512-owna1VUKWRkaLOuc31tI5f0/KGIGUCRT4Rm1ajboKwDTutyFS+mrl/TCeeQpp6rvw/5gXJBQDHg1Nk5ldC4jsw==",
+		"@microsoft/api-extractor@7.61.1": {
+			"integrity": "sha512-GXauVaLiLuUGh6v8UPvpxzaCysWCf2CMwiGPNYq3U251Db8p1dj9lxFJQRG1EZ3xwwCFsgRSnYMikpyGoBmr1g==",
 			"engines": {"node": ">=20.9.0"},
 			"hasBin": true,
 			"peerDependencies": {
@@ -7402,15 +7402,15 @@ snapshots:
 				},
 			},
 			"dependencies": {
-				"@microsoft/api-extractor-model": "7.33.17",
+				"@microsoft/api-extractor-model": "7.33.19",
 				"@microsoft/tsdoc": "0.17.1",
 				"@microsoft/tsdoc-config": "0.18.3",
-				"@rushstack/node-core-library": "5.25.3",
+				"@rushstack/node-core-library": "5.25.5",
 				"@rushstack/rig-package": "0.7.4",
-				"@rushstack/terminal": "0.24.9",
-				"@rushstack/ts-command-line": "5.3.19",
+				"@rushstack/terminal": "0.24.11",
+				"@rushstack/ts-command-line": "5.3.21",
 				"diff": "8.0.4",
-				"minimatch": "10.2.3",
+				"minimatch": "11.0.10",
 				"resolve": "1.22.14",
 				"semver": "7.7.4",
 				"source-map": "0.6.1",
@@ -14143,8 +14143,8 @@ snapshots:
 			"integrity": "sha512-E2B0JhYFmVAwdDiG14+DW0Di4Ze4Jg10Pc4/lILUrd5DRCaklduz2OvJ5HYQ6G+hd+WTzqQb3QnDNfK4yvAFYw==",
 		},
 
-		"@rushstack/node-core-library@5.25.3": {
-			"integrity": "sha512-23r8C1bX9+YL+EfNZrvlKUYhJpHI6h6tvOTik6It3M44z0q4AomhRLjRLZ9hBxcmidbN5G94O61wC4ZihSWeUw==",
+		"@rushstack/node-core-library@5.25.5": {
+			"integrity": "sha512-0RcOb+MKJapPpDYdWofVqts/tYF7F3mexkIDqvWsmGfyYs4/tbdKr9HvG+JbISMFL2qTAqTkFSH3FxF4/b3D3A==",
 			"engines": {"node": ">=20.9.0"},
 			"peerDependencies": {
 				"@types/node": {
@@ -14185,8 +14185,8 @@ snapshots:
 			},
 		},
 
-		"@rushstack/terminal@0.24.9": {
-			"integrity": "sha512-CqzfVWhyDoP42gNy70i+YN6uZPyFeRXjE88C2hbpyFZrZrHfpbjF6y4La3e/VoW3hdEIPEn5LAv+3UB1SztcVw==",
+		"@rushstack/terminal@0.24.11": {
+			"integrity": "sha512-1vdLa7klvB0ZpLHw1JOWkmlkkV/m2q+UQ5D/JmjjJjsyUiNcGgMTWP45l4g9y8/9Ccf/aNFGIQB+budScOuclA==",
 			"engines": {"node": ">=20.9.0"},
 			"peerDependencies": {
 				"@types/node": {
@@ -14196,14 +14196,14 @@ snapshots:
 				},
 			},
 			"dependencies": {
-				"@rushstack/node-core-library": "5.25.3",
+				"@rushstack/node-core-library": "5.25.5",
 				"@rushstack/problem-matcher": "0.2.1",
 				"supports-color": "8.1.1",
 			},
 		},
 
-		"@rushstack/ts-command-line@5.3.19": {
-			"integrity": "sha512-qPniAxmwWkdxC814p3hDA8yn10z0Oi2IDKC66VzYP/4a+YWu4cSs/+1MUdzb+fgvpoK9LLdugqSahxSQpwVY2w==",
+		"@rushstack/ts-command-line@5.3.21": {
+			"integrity": "sha512-fSgQ3vfz7VGk9UrnmXbl1VHsbAmRZguTFXIQJWd14gdp2KeEB+c35NxUMeeADT9O4KLl1dmBtTrdf5n3J7LVvg==",
 			"engines": {"node": ">=20.9.0"},
 			"peerDependencies": {
 				"@types/node": {
@@ -14212,7 +14212,7 @@ snapshots:
 				},
 			},
 			"dependencies": {
-				"@rushstack/terminal": "0.24.9",
+				"@rushstack/terminal": "0.24.11",
 				"@types/argparse": "1.0.38",
 				"argparse": "1.0.10",
 				"string-argv": "0.3.2",
@@ -24837,14 +24837,6 @@ snapshots:
 
 		"minimalistic-assert@1.0.1": {
 			"integrity": "sha512-UtJcAD4yEaGtjPezWuO9wC4nwUnVH/8/Im3yEHQP4b67cXlD/Qr9hdITCU1xDbSEXg2XKNaP8jsReV7vQd00/A==",
-		},
-
-		"minimatch@10.2.3": {
-			"integrity": "sha512-Rwi3pnapEqirPSbWbrZaa6N3nmqq4Xer/2XooiOKyV3q12ML06f7MOuc5DVH8ONZIFhwIYQ3yzPH4nt7iWHaTg==",
-			"engines": {"node": "18 || 20 || >=22"},
-			"dependencies": {
-				"brace-expansion": "5.1.2",
-			},
 		},
 
 		"minimatch@10.2.6": {
