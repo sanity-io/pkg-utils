@@ -11,4 +11,10 @@ export {
   type CheckTsdocOptions,
   type CheckTsdocResult,
 } from './checkTsdoc.ts'
-export type {PackageTsdocCustomTag, PackageTsdocOptions, PackageTsdocRuleLevel} from './types.ts'
+export {canonicalDeclaration} from './canonicalDeclaration.ts'
+export type {
+  ApiReportEntry,
+  PackageTsdocCustomTag,
+  PackageTsdocOptions,
+  PackageTsdocRuleLevel,
+} from './types.ts'

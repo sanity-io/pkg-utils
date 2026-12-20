@@ -116,6 +116,7 @@ owns these differences:
 - JS targets are derived from the package browserslist (Sanity's browserslist config by default),
   split for browser and Node builds and combined for the `'*'` build.
 - `tsdoc` defaults to `true` for builds and checks, but is skipped in watch mode.
+- `tsdoc: {apiReport: true}` compares committed API reports in `etc` during build and check. Use `apiReport: {reportFolder: 'reports'}` to change the folder. Only `pkg build --update-api-report` writes reports. Review and commit them; delete reports for removed exports manually.
 - `publint` runs through `pkg check`, not tsdown's build hook.
 - Per-file tsdown reports are disabled in favor of pkg-utils output.
 - `reactCompiler: true` defaults to the Babel implementation for compatibility. Install

@@ -1,5 +1,7 @@
+import {execFile} from 'node:child_process'
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import {promisify} from 'node:util'
 import {describe, expect, test} from 'vitest'
 import {spawnProject, type SpawnedProject} from './env/spawnProject'
 
@@ -35,6 +37,57 @@ function stableChunkRefs(code: string): string {
 }
 
 describe.skipIf(process.platform === 'win32')('cli', () => {
+  test('API reports are only written on explicit update', {timeout: 180_000}, async () => {
+    const project = await spawnProject('api-report')
+    const {cwd} = project
+    const folder = path.join(cwd, 'etc')
+    const config = path.join(cwd, 'package.config.ts')
+    const source = path.join(cwd, 'src/extra.ts')
+    const original = await project.readFile('src/extra.ts')
+    const env = {...process.env}
+    delete env['CI']
+    const pkg = promisify(execFile)
+    try {
+      await project.pkg(['build'])
+      await expect(fs.stat(folder)).rejects.toMatchObject({code: 'ENOENT'})
+      await fs.writeFile(config, 'export default {tsdoc: {apiReport: true}}')
+      await expect(pkg('pnpm', ['exec', 'pkg', 'build'], {cwd, env})).rejects.toMatchObject({
+        stdout: expect.stringContaining('API reports missing or changed'),
+      })
+      await expect(fs.stat(folder)).rejects.toMatchObject({code: 'ENOENT'})
+      await pkg('pnpm', ['exec', 'pkg', 'build', '--update-api-report'], {
+        cwd,
+        env: {...env, CI: 'true'},
+      })
+      expect((await fs.readdir(folder)).toSorted()).toEqual([
+        'api-report.api.md',
+        'api-report.foo_bar.api.md',
+      ])
+      expect(await project.readFile('etc/api-report.api.md')).toContain('root')
+      const baseline = await project.readFile('etc/api-report.foo_bar.api.md')
+      expect(baseline).toContain('nested')
+      await project.pkg(['build', '--check'])
+      await fs.writeFile(source, original.replace('2', '3'))
+      for (const command of ['build', 'check']) {
+        await expect(
+          pkg('pnpm', ['exec', 'pkg', command], {
+            cwd,
+            env: command === 'build' ? {...env, CI: 'true'} : env,
+          }),
+        ).rejects.toMatchObject({
+          stdout: expect.stringMatching(
+            /API reports missing or changed:[\s\S]*api-report\.foo_bar\.api\.md/,
+          ),
+        })
+        expect(await project.readFile('etc/api-report.foo_bar.api.md')).toBe(baseline)
+      }
+    } finally {
+      await fs.writeFile(source, original)
+      await fs.rm(config, {force: true})
+      await fs.rm(folder, {recursive: true, force: true})
+    }
+  })
+
   test('should build `js` package', async () => {
     const project = await spawnProject('js')
     const stdout = await project.run('build')

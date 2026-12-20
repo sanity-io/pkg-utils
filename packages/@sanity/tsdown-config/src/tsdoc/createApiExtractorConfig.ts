@@ -3,9 +3,10 @@ import type {IConfigFile, IExtractorMessagesConfig} from '@microsoft/api-extract
 
 /** @internal */
 export function createApiExtractorConfig(options: {
+  apiReport?: IConfigFile['apiReport']
   bundledPackages?: string[]
   distPath: string
-  exportPath: string
+  dtsFile: string
   filePath: string
   messages: IExtractorMessagesConfig
   projectFolder: string
@@ -21,7 +22,7 @@ export function createApiExtractorConfig(options: {
   const {
     bundledPackages,
     distPath,
-    exportPath,
+    dtsFile,
     filePath,
     messages,
     projectFolder,
@@ -41,10 +42,7 @@ export function createApiExtractorConfig(options: {
   }
 
   return {
-    apiReport: {
-      enabled: false,
-      reportFileName: '<unscopedPackageName>.api.md',
-    },
+    apiReport: options.apiReport ?? {enabled: false},
     bundledPackages,
 
     // If `paths` are used for self-referencing imports (e.g. the module is named `sanity`, and the `sanity/structure` export is also importing from `sanity/router`),
@@ -54,7 +52,7 @@ export function createApiExtractorConfig(options: {
 
     docModel: {
       enabled: false,
-      apiJsonFilePath: path.resolve(distPath, `${exportPath}.api.json`),
+      apiJsonFilePath: path.resolve(distPath, `${dtsFile}.api.json`),
     },
     dtsRollup: {
       // Types come from tsdown; this check only runs API Extractor's TSDoc/release-tag rules
