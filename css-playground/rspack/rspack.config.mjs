@@ -17,6 +17,7 @@ export default {
   devServer: {
     port: 8081,
     open: false,
+    hot: false,
   },
   resolve: {
     extensions: ['.tsx', '.ts', '.js', '.jsx'],
@@ -34,8 +35,12 @@ export default {
           },
         },
       },
+      {
+        // The producer's self-referential import resolves to the real CSS under the browser
+        // condition, so rspack needs a CSS rule to handle it with its native CSS support.
+        test: /\.css$/,
+        type: 'css/auto',
+      },
     ],
   },
-  // Native CSS handling resolves the producer's self-referential import to the real CSS file.
-  experiments: {css: true},
 }
