@@ -111,9 +111,9 @@ trustPolicyExclude:
   # trusted-publisher publish, so pnpm flags each 9.x version of these packages as a trust
   # downgrade (nuxt >= 4.6 depends on cssnano ^9.4). Name-level: every future bump trips again.
   - cssnano
+  - '@vercel/frameworks'
+  - '@vercel/error-utils'
   - chokidar@4.0.3
   - rxjs@7.8.2
-  - webpack-dev-middleware@7.4.6
-  - solid-js@1.9.20
 
 trustPolicyExcludePrune: true

@@ -9,7 +9,6 @@ export default defineConfig({
   plugins: [structureTool(), colorInput()],
   schema: {types: [colorInputTest]},
   tasks: {enabled: false},
-  scheduledPublishing: {enabled: false},
   announcements: {enabled: false},
   beta: {create: {startInCreateEnabled: false}},
 })
