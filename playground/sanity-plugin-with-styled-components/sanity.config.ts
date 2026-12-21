@@ -10,5 +10,4 @@ export default defineConfig({
   schema: {types: [colorInputTest]},
   tasks: {enabled: false},
   announcements: {enabled: false},
-  beta: {create: {startInCreateEnabled: false}},
 })
