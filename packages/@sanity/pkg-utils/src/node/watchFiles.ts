@@ -1,6 +1,8 @@
 import * as chokidar from 'chokidar'
-import type {EventName} from 'chokidar/handler.js'
+import type {FSWatcherEventMap} from 'chokidar'
 import {Observable} from 'rxjs'
+
+type EventName = FSWatcherEventMap['all'][0]
 
 export interface FileEvent {
   type: EventName
