@@ -262,26 +262,22 @@ const Input = forwardRef(function Input(props, forwardedRef) {
 	$[0] === props ? (idProp = $[1], label = $[2], rest = $[3]) : ({label, id: idProp, ...rest} = props, $[0] = props, $[1] = idProp, $[2] = label, $[3] = rest);
 	let _id = useId(), id = idProp || _id, ref = useRef(null), t0;
 	$[4] === Symbol.for("react.memo_cache_sentinel") ? (t0 = () => ref.current, $[4] = t0) : t0 = $[4], useImperativeHandle(forwardedRef, t0);
-	let [focused, setFocused] = useState(!1), t1, t2;
+	let [focused, setFocused] = useState(!1), t1, t2, t3;
 	$[5] === Symbol.for("react.memo_cache_sentinel") ? (t1 = () => {
 		let controller = new AbortController(), { signal } = controller;
 		return ref.current?.addEventListener("focus", () => setFocused(!0), { signal }), ref.current?.addEventListener("blur", () => setFocused(!1), { signal }), () => controller.abort();
-	}, t2 = [], $[5] = t1, $[6] = t2) : (t1 = $[5], t2 = $[6]), useEffect(t1, t2);
-	let t3;
-	$[7] !== focused || $[8] !== id || $[9] !== label ? (t3 = label && /* @__PURE__ */ jsx("label", {
+	}, t2 = [], $[5] = t1, $[6] = t2) : (t1 = $[5], t2 = $[6]), useEffect(t1, t2), $[7] !== focused || $[8] !== id || $[9] !== label ? (t3 = label && /* @__PURE__ */ jsx("label", {
 		"data-focused": focused ? "" : void 0,
 		htmlFor: id,
 		children: label
 	}), $[7] = focused, $[8] = id, $[9] = label, $[10] = t3) : t3 = $[10];
-	let t4 = focused ? "" : void 0, t5;
-	$[11] !== id || $[12] !== rest || $[13] !== t4 ? (t5 = /* @__PURE__ */ jsx("input", {
+	let t4 = focused ? "" : void 0, t5, t6;
+	return $[11] !== id || $[12] !== rest || $[13] !== t4 ? (t5 = /* @__PURE__ */ jsx("input", {
 		...rest,
 		"data-focused": t4,
 		id,
 		ref
-	}), $[11] = id, $[12] = rest, $[13] = t4, $[14] = t5) : t5 = $[14];
-	let t6;
-	return $[15] !== t3 || $[16] !== t5 ? (t6 = /* @__PURE__ */ jsxs(Fragment, { children: [t3, t5] }), $[15] = t3, $[16] = t5, $[17] = t6) : t6 = $[17], t6;
+	}), $[11] = id, $[12] = rest, $[13] = t4, $[14] = t5) : t5 = $[14], $[15] !== t3 || $[16] !== t5 ? (t6 = /* @__PURE__ */ jsxs(Fragment, { children: [t3, t5] }), $[15] = t3, $[16] = t5, $[17] = t6) : t6 = $[17], t6;
 }), allAlbums = [
 	{
 		id: 13,
@@ -366,9 +362,8 @@ async function getSearchResults(lowerQuery) {
 	});
 }
 function SearchResults(t0) {
-	let $ = c(7), { query } = t0;
+	let $ = c(7), { query } = t0, t1, t2, t3;
 	if (query === "") return null;
-	let t1, t2;
 	if ($[0] !== query) {
 		t2 = Symbol.for("react.early_return_sentinel");
 		bb0: {
@@ -386,9 +381,7 @@ function SearchResults(t0) {
 		}
 		$[0] = query, $[1] = t1, $[2] = t2;
 	} else t1 = $[1], t2 = $[2];
-	if (t2 !== Symbol.for("react.early_return_sentinel")) return t2;
-	let t3;
-	return $[5] === t1 ? t3 = $[6] : (t3 = /* @__PURE__ */ jsx("ul", { children: t1 }), $[5] = t1, $[6] = t3), t3;
+	return t2 === Symbol.for("react.early_return_sentinel") ? ($[5] === t1 ? t3 = $[6] : (t3 = /* @__PURE__ */ jsx("ul", { children: t1 }), $[5] = t1, $[6] = t3), t3) : t2;
 }
 function _temp$1(album) {
 	return /* @__PURE__ */ jsxs("li", { children: [
@@ -400,31 +393,21 @@ function _temp$1(album) {
 }
 /** @public */
 function App() {
-	let $ = c(14), [query, setQuery] = useState(""), deferredQuery = useDeferredValue(query), isStale = query !== deferredQuery, t0;
-	$[0] === Symbol.for("react.memo_cache_sentinel") ? (t0 = (e) => setQuery(e.currentTarget.value), $[0] = t0) : t0 = $[0];
-	let t1;
-	$[1] === query ? t1 = $[2] : (t1 = /* @__PURE__ */ jsx(Input, {
+	let $ = c(14), [query, setQuery] = useState(""), deferredQuery = useDeferredValue(query), isStale = query !== deferredQuery, t0, t1, t2;
+	$[0] === Symbol.for("react.memo_cache_sentinel") ? (t0 = (e) => setQuery(e.currentTarget.value), $[0] = t0) : t0 = $[0], $[1] === query ? t1 = $[2] : (t1 = /* @__PURE__ */ jsx(Input, {
 		label: "Search albums:",
 		value: query,
 		onChange: t0,
 		ref: _temp
-	}), $[1] = query, $[2] = t1);
-	let t2;
-	$[3] === Symbol.for("react.memo_cache_sentinel") ? (t2 = /* @__PURE__ */ jsx("h2", { children: "Loading..." }), $[3] = t2) : t2 = $[3];
-	let t3 = isStale ? .5 : 1, t4;
-	$[4] === t3 ? t4 = $[5] : (t4 = { opacity: t3 }, $[4] = t3, $[5] = t4);
-	let t5;
-	$[6] === deferredQuery ? t5 = $[7] : (t5 = /* @__PURE__ */ jsx(SearchResults, { query: deferredQuery }), $[6] = deferredQuery, $[7] = t5);
-	let t6;
-	$[8] !== t4 || $[9] !== t5 ? (t6 = /* @__PURE__ */ jsx(Suspense, {
+	}), $[1] = query, $[2] = t1), $[3] === Symbol.for("react.memo_cache_sentinel") ? (t2 = /* @__PURE__ */ jsx("h2", { children: "Loading..." }), $[3] = t2) : t2 = $[3];
+	let t3 = isStale ? .5 : 1, t4, t5, t6, t7;
+	return $[4] === t3 ? t4 = $[5] : (t4 = { opacity: t3 }, $[4] = t3, $[5] = t4), $[6] === deferredQuery ? t5 = $[7] : (t5 = /* @__PURE__ */ jsx(SearchResults, { query: deferredQuery }), $[6] = deferredQuery, $[7] = t5), $[8] !== t4 || $[9] !== t5 ? (t6 = /* @__PURE__ */ jsx(Suspense, {
 		fallback: t2,
 		children: /* @__PURE__ */ jsx("div", {
 			style: t4,
 			children: t5
 		})
-	}), $[8] = t4, $[9] = t5, $[10] = t6) : t6 = $[10];
-	let t7;
-	return $[11] !== t1 || $[12] !== t6 ? (t7 = /* @__PURE__ */ jsxs(Fragment, { children: [t1, t6] }), $[11] = t1, $[12] = t6, $[13] = t7) : t7 = $[13], t7;
+	}), $[8] = t4, $[9] = t5, $[10] = t6) : t6 = $[10], $[11] !== t1 || $[12] !== t6 ? (t7 = /* @__PURE__ */ jsxs(Fragment, { children: [t1, t6] }), $[11] = t1, $[12] = t6, $[13] = t7) : t7 = $[13], t7;
 }
 function _temp(node) {
 	node?.focus();
@@ -455,26 +438,22 @@ function Input(props) {
 	$[0] === props ? (forwardedRef = $[1], idProp = $[2], label = $[3], rest = $[4]) : ({label, id: idProp, ref: forwardedRef, ...rest} = props, $[0] = props, $[1] = forwardedRef, $[2] = idProp, $[3] = label, $[4] = rest);
 	let _id = useId(), id = idProp || _id, ref = useRef(null), t0;
 	$[5] === Symbol.for("react.memo_cache_sentinel") ? (t0 = () => ref.current, $[5] = t0) : t0 = $[5], useImperativeHandle(forwardedRef, t0);
-	let [focused, setFocused] = useState(!1), t1, t2;
+	let [focused, setFocused] = useState(!1), t1, t2, t3;
 	$[6] === Symbol.for("react.memo_cache_sentinel") ? (t1 = () => {
 		let controller = new AbortController(), { signal } = controller;
 		return ref.current?.addEventListener("focus", () => setFocused(!0), { signal }), ref.current?.addEventListener("blur", () => setFocused(!1), { signal }), () => controller.abort();
-	}, t2 = [], $[6] = t1, $[7] = t2) : (t1 = $[6], t2 = $[7]), useEffect(t1, t2);
-	let t3;
-	$[8] !== focused || $[9] !== id || $[10] !== label ? (t3 = label && /* @__PURE__ */ jsx("label", {
+	}, t2 = [], $[6] = t1, $[7] = t2) : (t1 = $[6], t2 = $[7]), useEffect(t1, t2), $[8] !== focused || $[9] !== id || $[10] !== label ? (t3 = label && /* @__PURE__ */ jsx("label", {
 		"data-focused": focused ? "" : void 0,
 		htmlFor: id,
 		children: label
 	}), $[8] = focused, $[9] = id, $[10] = label, $[11] = t3) : t3 = $[11];
-	let t4 = focused ? "" : void 0, t5;
-	$[12] !== id || $[13] !== rest || $[14] !== t4 ? (t5 = /* @__PURE__ */ jsx("input", {
+	let t4 = focused ? "" : void 0, t5, t6;
+	return $[12] !== id || $[13] !== rest || $[14] !== t4 ? (t5 = /* @__PURE__ */ jsx("input", {
 		...rest,
 		"data-focused": t4,
 		id,
 		ref
-	}), $[12] = id, $[13] = rest, $[14] = t4, $[15] = t5) : t5 = $[15];
-	let t6;
-	return $[16] !== t3 || $[17] !== t5 ? (t6 = /* @__PURE__ */ jsxs(Fragment, { children: [t3, t5] }), $[16] = t3, $[17] = t5, $[18] = t6) : t6 = $[18], t6;
+	}), $[12] = id, $[13] = rest, $[14] = t4, $[15] = t5) : t5 = $[15], $[16] !== t3 || $[17] !== t5 ? (t6 = /* @__PURE__ */ jsxs(Fragment, { children: [t3, t5] }), $[16] = t3, $[17] = t5, $[18] = t6) : t6 = $[18], t6;
 }
 const allAlbums = [
 	{
@@ -543,9 +522,6 @@ const allAlbums = [
 		year: 1963
 	}
 ], cache = /* @__PURE__ */ new Map();
-function fetchSearchResults(query) {
-	return cache.has(query) || cache.set(query, getSearchResults(query.trim().toLowerCase())), cache.get(query);
-}
 async function getSearchResults(lowerQuery) {
 	return await new Promise((resolve) => {
 		setTimeout(resolve, 500);
@@ -555,11 +531,11 @@ async function getSearchResults(lowerQuery) {
 	});
 }
 function SearchResults(t0) {
-	let $ = c(8), { query } = t0;
+	var __0;
+	let $ = c(8), { query } = t0, t1;
 	if (query === "") return null;
-	let t1;
-	$[0] === query ? t1 = $[1] : (t1 = fetchSearchResults(query), $[0] = query, $[1] = t1);
-	let albums = use(t1);
+	$[0] === query ? t1 = $[1] : (t1 = (__0 = query, cache.has(__0) || cache.set(__0, getSearchResults(__0.trim().toLowerCase())), cache.get(__0)), $[0] = query, $[1] = t1);
+	let albums = use(t1), t2, t3;
 	if (albums.length === 0) {
 		let t2;
 		return $[2] === query ? t2 = $[3] : (t2 = /* @__PURE__ */ jsxs("p", { children: ["No matches for ", /* @__PURE__ */ jsxs("i", { children: [
@@ -568,10 +544,7 @@ function SearchResults(t0) {
 			"\\""
 		] })] }), $[2] = query, $[3] = t2), t2;
 	}
-	let t2;
-	$[4] === albums ? t2 = $[5] : (t2 = albums.map(_temp$1), $[4] = albums, $[5] = t2);
-	let t3;
-	return $[6] === t2 ? t3 = $[7] : (t3 = /* @__PURE__ */ jsx("ul", { children: t2 }), $[6] = t2, $[7] = t3), t3;
+	return $[4] === albums ? t2 = $[5] : (t2 = albums.map(_temp$1), $[4] = albums, $[5] = t2), $[6] === t2 ? t3 = $[7] : (t3 = /* @__PURE__ */ jsx("ul", { children: t2 }), $[6] = t2, $[7] = t3), t3;
 }
 function _temp$1(album) {
 	return /* @__PURE__ */ jsxs("li", { children: [
@@ -583,31 +556,21 @@ function _temp$1(album) {
 }
 /** @public */
 function App() {
-	let $ = c(14), [query, setQuery] = useState(""), deferredQuery = useDeferredValue(query), isStale = query !== deferredQuery, t0;
-	$[0] === Symbol.for("react.memo_cache_sentinel") ? (t0 = (e) => setQuery(e.currentTarget.value), $[0] = t0) : t0 = $[0];
-	let t1;
-	$[1] === query ? t1 = $[2] : (t1 = /* @__PURE__ */ jsx(Input, {
+	let $ = c(14), [query, setQuery] = useState(""), deferredQuery = useDeferredValue(query), isStale = query !== deferredQuery, t0, t1, t2;
+	$[0] === Symbol.for("react.memo_cache_sentinel") ? (t0 = (e) => setQuery(e.currentTarget.value), $[0] = t0) : t0 = $[0], $[1] === query ? t1 = $[2] : (t1 = /* @__PURE__ */ jsx(Input, {
 		label: "Search albums:",
 		value: query,
 		onChange: t0,
 		ref: _temp
-	}), $[1] = query, $[2] = t1);
-	let t2;
-	$[3] === Symbol.for("react.memo_cache_sentinel") ? (t2 = /* @__PURE__ */ jsx("h2", { children: "Loading..." }), $[3] = t2) : t2 = $[3];
-	let t3 = isStale ? .5 : 1, t4;
-	$[4] === t3 ? t4 = $[5] : (t4 = { opacity: t3 }, $[4] = t3, $[5] = t4);
-	let t5;
-	$[6] === deferredQuery ? t5 = $[7] : (t5 = /* @__PURE__ */ jsx(SearchResults, { query: deferredQuery }), $[6] = deferredQuery, $[7] = t5);
-	let t6;
-	$[8] !== t4 || $[9] !== t5 ? (t6 = /* @__PURE__ */ jsx(Suspense, {
+	}), $[1] = query, $[2] = t1), $[3] === Symbol.for("react.memo_cache_sentinel") ? (t2 = /* @__PURE__ */ jsx("h2", { children: "Loading..." }), $[3] = t2) : t2 = $[3];
+	let t3 = isStale ? .5 : 1, t4, t5, t6, t7;
+	return $[4] === t3 ? t4 = $[5] : (t4 = { opacity: t3 }, $[4] = t3, $[5] = t4), $[6] === deferredQuery ? t5 = $[7] : (t5 = /* @__PURE__ */ jsx(SearchResults, { query: deferredQuery }), $[6] = deferredQuery, $[7] = t5), $[8] !== t4 || $[9] !== t5 ? (t6 = /* @__PURE__ */ jsx(Suspense, {
 		fallback: t2,
 		children: /* @__PURE__ */ jsx("div", {
 			style: t4,
 			children: t5
 		})
-	}), $[8] = t4, $[9] = t5, $[10] = t6) : t6 = $[10];
-	let t7;
-	return $[11] !== t1 || $[12] !== t6 ? (t7 = /* @__PURE__ */ jsxs(Fragment, { children: [t1, t6] }), $[11] = t1, $[12] = t6, $[13] = t7) : t7 = $[13], t7;
+	}), $[8] = t4, $[9] = t5, $[10] = t6) : t6 = $[10], $[11] !== t1 || $[12] !== t6 ? (t7 = /* @__PURE__ */ jsxs(Fragment, { children: [t1, t6] }), $[11] = t1, $[12] = t6, $[13] = t7) : t7 = $[13], t7;
 }
 function _temp(node) {
 	node?.focus();
@@ -627,22 +590,18 @@ const CustomTextInput = styled.input.attrs({ type: "color" }).withConfig({
 	componentId: "sc-3mv8r8-0"
 })\`cursor:pointer;box-sizing:border-box;background:var(--card-border-color);border:0 solid transparent;border-radius:2px;padding:0;appearance:none;margin:0;height:1.6rem;width:8ch;&:hover{box-shadow:0 0 0 2px \${({ theme }) => theme.sanity.color.card.hovered.border};}&::-webkit-color-swatch-wrapper{padding:0;}&::-webkit-color-swatch{padding:0;border:0 solid transparent;border-radius:2px;box-shadow:inset 0 0 0 1px \${({ theme }) => theme.sanity.color.card.enabled.fg};@supports (color:rgb(from white r g b / 20%)){box-shadow:inset 0 0 0 1px rgb(from \${({ theme }) => theme.sanity.color.card.enabled.fg} r g b / 20%);}}&::-moz-color-swatch{padding:0;border:0 solid transparent;border-radius:2px;box-shadow:inset 0 0 0 1px \${({ theme }) => theme.sanity.color.card.enabled.fg};@supports (color:rgb(from white r g b / 20%)){box-shadow:inset 0 0 0 1px rgb(from \${({ theme }) => theme.sanity.color.card.enabled.fg} r g b / 20%);}}\`;
 function ColorInput(props) {
-	let $ = c(10), t0 = props.schemaType.options?.colorspace ?? "limited-srgb", t1 = props.schemaType.options?.alpha ? "true" : void 0, t2;
-	$[0] !== props.elementProps || $[1] !== t0 || $[2] !== t1 ? (t2 = /* @__PURE__ */ jsx(CustomTextInput, {
+	let $ = c(10), t0 = props.schemaType.options?.colorspace ?? "limited-srgb", t1 = props.schemaType.options?.alpha ? "true" : void 0, t2, t3, t4;
+	return $[0] !== props.elementProps || $[1] !== t0 || $[2] !== t1 ? (t2 = /* @__PURE__ */ jsx(CustomTextInput, {
 		...props.elementProps,
 		colorspace: t0,
 		alpha: t1
-	}), $[0] = props.elementProps, $[1] = t0, $[2] = t1, $[3] = t2) : t2 = $[3];
-	let t3;
-	$[4] !== props.elementProps.id || $[5] !== props.value ? (t3 = /* @__PURE__ */ jsx(Text, {
+	}), $[0] = props.elementProps, $[1] = t0, $[2] = t1, $[3] = t2) : t2 = $[3], $[4] !== props.elementProps.id || $[5] !== props.value ? (t3 = /* @__PURE__ */ jsx(Text, {
 		as: "output",
 		muted: !0,
 		size: 0,
 		htmlFor: props.elementProps.id,
 		children: props.value
-	}), $[4] = props.elementProps.id, $[5] = props.value, $[6] = t3) : t3 = $[6];
-	let t4;
-	return $[7] !== t2 || $[8] !== t3 ? (t4 = /* @__PURE__ */ jsxs(Stack, {
+	}), $[4] = props.elementProps.id, $[5] = props.value, $[6] = t3) : t3 = $[6], $[7] !== t2 || $[8] !== t3 ? (t4 = /* @__PURE__ */ jsxs(Stack, {
 		gap: 2,
 		children: [t2, t3]
 	}), $[7] = t2, $[8] = t3, $[9] = t4) : t4 = $[9], t4;
@@ -716,7 +675,7 @@ export interface IncludedModuleDummy {
 export interface _Dummy {
   field: string;
 }
-declare module "./module2" {
+declare module "./index.js" {
   interface IncludedModuleDummy {
     addedField: string;
   }
@@ -739,7 +698,7 @@ export interface IncludedModuleDummy {
 export interface _Dummy {
   field: string;
 }
-declare module './module2' {
+declare module "./index.js" {
   interface IncludedModuleDummy {
     addedField: string;
   }
@@ -751,12 +710,12 @@ export declare const VERSION = "1.0.0";
 
 exports[`cli > should build \`ts-namespace-reexport\` package > ./dist/extra.d.ts 1`] = `
 "/** @alpha */
-import { t as inner_d_exports } from "./inner-8c5645cf.js";
+import { inner_d_exports } from "./inner-8c5645cf.js";
 export { inner_d_exports as inner };"
 `;
 
 exports[`cli > should build \`ts-namespace-reexport\` package > ./dist/index.d.ts 1`] = `
-"import { t as inner_d_exports } from "./inner-8c5645cf.js";
+"import { inner_d_exports } from "./inner-8c5645cf.js";
 declare namespace other_d_exports {
   export { answer };
 }
@@ -783,7 +742,7 @@ export interface IncludedModuleDummy {
 export interface _Dummy {
   field: string;
 }
-declare module './module2.js' {
+declare module "./index.js" {
   interface IncludedModuleDummy {
     addedField: string;
   }
@@ -796,13 +755,13 @@ export declare const VERSION = "1.0.0";
 exports[`cli > should build \`ts-rolldown\` package > ./dist/a.cjs 1`] = `
 "Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
 const require_c = require("./c-15e6fde2.cjs");
-exports.a = "a", exports.c = require_c.t;
+exports.a = "a", exports.c = require_c.c;
 
 //# sourceMappingURL=a.cjs.map"
 `;
 
 exports[`cli > should build \`ts-rolldown\` package > ./dist/a.d.cts 1`] = `
-"import { t as c } from "./c-102fadae.cjs";
+"import { c } from "./c-102fadae.cjs";
 /** @public */
 export declare const a = "a";
 export { c };
@@ -810,7 +769,7 @@ export { c };
 `;
 
 exports[`cli > should build \`ts-rolldown\` package > ./dist/a.d.ts 1`] = `
-"import { t as c } from "./c-102fadae.js";
+"import { c } from "./c-102fadae.js";
 /** @public */
 export declare const a = "a";
 export { c };
@@ -818,7 +777,7 @@ export { c };
 `;
 
 exports[`cli > should build \`ts-rolldown\` package > ./dist/a.js 1`] = `
-"import { t as c } from "./c-15e6fde2.js";
+"import { c } from "./c-15e6fde2.js";
 /** @public */
 const a = "a";
 export { a, c };
@@ -829,13 +788,13 @@ export { a, c };
 exports[`cli > should build \`ts-rolldown\` package > ./dist/b.cjs 1`] = `
 "Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
 const require_c = require("./c-15e6fde2.cjs");
-exports.b = "b", exports.c = require_c.t;
+exports.b = "b", exports.c = require_c.c;
 
 //# sourceMappingURL=b.cjs.map"
 `;
 
 exports[`cli > should build \`ts-rolldown\` package > ./dist/b.d.cts 1`] = `
-"import { t as c } from "./c-102fadae.cjs";
+"import { c } from "./c-102fadae.cjs";
 /** @public */
 export declare const b = "b";
 export { c };
@@ -843,7 +802,7 @@ export { c };
 `;
 
 exports[`cli > should build \`ts-rolldown\` package > ./dist/b.d.ts 1`] = `
-"import { t as c } from "./c-102fadae.js";
+"import { c } from "./c-102fadae.js";
 /** @public */
 export declare const b = "b";
 export { c };
@@ -851,7 +810,7 @@ export { c };
 `;
 
 exports[`cli > should build \`ts-rolldown\` package > ./dist/b.js 1`] = `
-"import { t as c } from "./c-15e6fde2.js";
+"import { c } from "./c-15e6fde2.js";
 /** @public */
 const b = "b";
 export { b, c };
@@ -860,7 +819,7 @@ export { b, c };
 `;
 
 exports[`cli > should build \`ts-rolldown\` package > ./dist/c-[hash].cjs 1`] = `
-"Object.defineProperty(exports, "t", {
+"Object.defineProperty(exports, "c", {
 	enumerable: !0,
 	get: function() {
 		return "c";
@@ -872,22 +831,20 @@ exports[`cli > should build \`ts-rolldown\` package > ./dist/c-[hash].cjs 1`] = 
 
 exports[`cli > should build \`ts-rolldown\` package > ./dist/c-[hash].d.cts 1`] = `
 "/** @public */
-declare const c = "c";
-export { c as t };
+export declare const c = "c";
 //# sourceMappingURL=c-102fadae.d.cts.map"
 `;
 
 exports[`cli > should build \`ts-rolldown\` package > ./dist/c-[hash].d.ts 1`] = `
 "/** @public */
-declare const c = "c";
-export { c as t };
+export declare const c = "c";
 //# sourceMappingURL=c-102fadae.d.ts.map"
 `;
 
 exports[`cli > should build \`ts-rolldown\` package > ./dist/c-[hash].js 1`] = `
 "/** @public */
 const c = "c";
-export { c as t };
+export { c };
 
 //# sourceMappingURL=c-15e6fde2.js.map"
 `;
@@ -999,15 +956,15 @@ function getPublishedId(id) {
 	if (isPublishedId(id)) return id;
 	throw Error(\`Unable to resolve a published id from "\${id}"\`);
 }
-var require_partition = /* @__PURE__ */ require_request_Boa4xq42.vn(((exports) => {
+var require_partition = /* @__PURE__ */ require_request_Boa4xq42.__commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: !0 }), exports.partition = void 0;
-	var not_1 = require_request_Boa4xq42.an(), filter_1 = require_request_Boa4xq42.in();
+	var not_1 = require_request_Boa4xq42.require_not(), filter_1 = require_request_Boa4xq42.require_filter();
 	exports.partition = function partition(predicate, thisArg) {
 		return function(source) {
 			return [filter_1.filter(predicate, thisArg)(source), filter_1.filter(not_1.not(predicate, thisArg))(source)];
 		};
 	};
-})), require_race = /* @__PURE__ */ require_request_Boa4xq42.vn(((exports, module, this$1) => {
+})), require_race = /* @__PURE__ */ require_request_Boa4xq42.__commonJSMin(((exports, module, this$1) => {
 	var __read = this$1 && this$1.__read || function(o, n) {
 		var m = typeof Symbol == "function" && o[Symbol.iterator];
 		if (!m) return o;
@@ -1029,427 +986,427 @@ var require_partition = /* @__PURE__ */ require_request_Boa4xq42.vn(((exports) =
 		return to;
 	};
 	Object.defineProperty(exports, "__esModule", { value: !0 }), exports.race = void 0;
-	var argsOrArgArray_1 = require_request_Boa4xq42.on(), raceWith_1 = require_request_Boa4xq42.q();
+	var argsOrArgArray_1 = require_request_Boa4xq42.require_argsOrArgArray(), raceWith_1 = require_request_Boa4xq42.require_raceWith();
 	exports.race = function race() {
 		for (var args = [], _i = 0; _i < arguments.length; _i++) args[_i] = arguments[_i];
 		return raceWith_1.raceWith.apply(void 0, __spreadArray([], __read(argsOrArgArray_1.argsOrArgArray(args))));
 	};
-})), require_operators = /* @__PURE__ */ require_request_Boa4xq42.vn(((exports) => {
+})), require_operators = /* @__PURE__ */ require_request_Boa4xq42.__commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: !0 }), exports.mergeAll = exports.merge = exports.max = exports.materialize = exports.mapTo = exports.map = exports.last = exports.isEmpty = exports.ignoreElements = exports.groupBy = exports.first = exports.findIndex = exports.find = exports.finalize = exports.filter = exports.expand = exports.exhaustMap = exports.exhaustAll = exports.exhaust = exports.every = exports.endWith = exports.elementAt = exports.distinctUntilKeyChanged = exports.distinctUntilChanged = exports.distinct = exports.dematerialize = exports.delayWhen = exports.delay = exports.defaultIfEmpty = exports.debounceTime = exports.debounce = exports.count = exports.connect = exports.concatWith = exports.concatMapTo = exports.concatMap = exports.concatAll = exports.concat = exports.combineLatestWith = exports.combineLatest = exports.combineLatestAll = exports.combineAll = exports.catchError = exports.bufferWhen = exports.bufferToggle = exports.bufferTime = exports.bufferCount = exports.buffer = exports.auditTime = exports.audit = void 0, exports.timeInterval = exports.throwIfEmpty = exports.throttleTime = exports.throttle = exports.tap = exports.takeWhile = exports.takeUntil = exports.takeLast = exports.take = exports.switchScan = exports.switchMapTo = exports.switchMap = exports.switchAll = exports.subscribeOn = exports.startWith = exports.skipWhile = exports.skipUntil = exports.skipLast = exports.skip = exports.single = exports.shareReplay = exports.share = exports.sequenceEqual = exports.scan = exports.sampleTime = exports.sample = exports.refCount = exports.retryWhen = exports.retry = exports.repeatWhen = exports.repeat = exports.reduce = exports.raceWith = exports.race = exports.publishReplay = exports.publishLast = exports.publishBehavior = exports.publish = exports.pluck = exports.partition = exports.pairwise = exports.onErrorResumeNext = exports.observeOn = exports.multicast = exports.min = exports.mergeWith = exports.mergeScan = exports.mergeMapTo = exports.mergeMap = exports.flatMap = void 0, exports.zipWith = exports.zipAll = exports.zip = exports.withLatestFrom = exports.windowWhen = exports.windowToggle = exports.windowTime = exports.windowCount = exports.window = exports.toArray = exports.timestamp = exports.timeoutWith = exports.timeout = void 0;
-	var audit_1 = require_request_Boa4xq42.rn();
+	var audit_1 = require_request_Boa4xq42.require_audit();
 	Object.defineProperty(exports, "audit", {
 		enumerable: !0,
 		get: function() {
 			return audit_1.audit;
 		}
 	});
-	var auditTime_1 = require_request_Boa4xq42.nn();
+	var auditTime_1 = require_request_Boa4xq42.require_auditTime();
 	Object.defineProperty(exports, "auditTime", {
 		enumerable: !0,
 		get: function() {
 			return auditTime_1.auditTime;
 		}
 	});
-	var buffer_1 = require_request_Boa4xq42.tn();
+	var buffer_1 = require_request_Boa4xq42.require_buffer();
 	Object.defineProperty(exports, "buffer", {
 		enumerable: !0,
 		get: function() {
 			return buffer_1.buffer;
 		}
 	});
-	var bufferCount_1 = require_request_Boa4xq42.en();
+	var bufferCount_1 = require_request_Boa4xq42.require_bufferCount();
 	Object.defineProperty(exports, "bufferCount", {
 		enumerable: !0,
 		get: function() {
 			return bufferCount_1.bufferCount;
 		}
 	});
-	var bufferTime_1 = require_request_Boa4xq42.$t();
+	var bufferTime_1 = require_request_Boa4xq42.require_bufferTime();
 	Object.defineProperty(exports, "bufferTime", {
 		enumerable: !0,
 		get: function() {
 			return bufferTime_1.bufferTime;
 		}
 	});
-	var bufferToggle_1 = require_request_Boa4xq42.Qt();
+	var bufferToggle_1 = require_request_Boa4xq42.require_bufferToggle();
 	Object.defineProperty(exports, "bufferToggle", {
 		enumerable: !0,
 		get: function() {
 			return bufferToggle_1.bufferToggle;
 		}
 	});
-	var bufferWhen_1 = require_request_Boa4xq42.Zt();
+	var bufferWhen_1 = require_request_Boa4xq42.require_bufferWhen();
 	Object.defineProperty(exports, "bufferWhen", {
 		enumerable: !0,
 		get: function() {
 			return bufferWhen_1.bufferWhen;
 		}
 	});
-	var catchError_1 = require_request_Boa4xq42.Xt();
+	var catchError_1 = require_request_Boa4xq42.require_catchError();
 	Object.defineProperty(exports, "catchError", {
 		enumerable: !0,
 		get: function() {
 			return catchError_1.catchError;
 		}
 	});
-	var combineAll_1 = require_request_Boa4xq42.Kt();
+	var combineAll_1 = require_request_Boa4xq42.require_combineAll();
 	Object.defineProperty(exports, "combineAll", {
 		enumerable: !0,
 		get: function() {
 			return combineAll_1.combineAll;
 		}
 	});
-	var combineLatestAll_1 = require_request_Boa4xq42.qt();
+	var combineLatestAll_1 = require_request_Boa4xq42.require_combineLatestAll();
 	Object.defineProperty(exports, "combineLatestAll", {
 		enumerable: !0,
 		get: function() {
 			return combineLatestAll_1.combineLatestAll;
 		}
 	});
-	var combineLatest_1 = require_request_Boa4xq42.Gt();
+	var combineLatest_1 = require_request_Boa4xq42.require_combineLatest();
 	Object.defineProperty(exports, "combineLatest", {
 		enumerable: !0,
 		get: function() {
 			return combineLatest_1.combineLatest;
 		}
 	});
-	var combineLatestWith_1 = require_request_Boa4xq42.Wt();
+	var combineLatestWith_1 = require_request_Boa4xq42.require_combineLatestWith();
 	Object.defineProperty(exports, "combineLatestWith", {
 		enumerable: !0,
 		get: function() {
 			return combineLatestWith_1.combineLatestWith;
 		}
 	});
-	var concat_1 = require_request_Boa4xq42.Vt();
+	var concat_1 = require_request_Boa4xq42.require_concat();
 	Object.defineProperty(exports, "concat", {
 		enumerable: !0,
 		get: function() {
 			return concat_1.concat;
 		}
 	});
-	var concatAll_1 = require_request_Boa4xq42.sn();
+	var concatAll_1 = require_request_Boa4xq42.require_concatAll();
 	Object.defineProperty(exports, "concatAll", {
 		enumerable: !0,
 		get: function() {
 			return concatAll_1.concatAll;
 		}
 	});
-	var concatMap_1 = require_request_Boa4xq42.Ut();
+	var concatMap_1 = require_request_Boa4xq42.require_concatMap();
 	Object.defineProperty(exports, "concatMap", {
 		enumerable: !0,
 		get: function() {
 			return concatMap_1.concatMap;
 		}
 	});
-	var concatMapTo_1 = require_request_Boa4xq42.Ht();
+	var concatMapTo_1 = require_request_Boa4xq42.require_concatMapTo();
 	Object.defineProperty(exports, "concatMapTo", {
 		enumerable: !0,
 		get: function() {
 			return concatMapTo_1.concatMapTo;
 		}
 	});
-	var concatWith_1 = require_request_Boa4xq42.Bt();
+	var concatWith_1 = require_request_Boa4xq42.require_concatWith();
 	Object.defineProperty(exports, "concatWith", {
 		enumerable: !0,
 		get: function() {
 			return concatWith_1.concatWith;
 		}
 	});
-	var connect_1 = require_request_Boa4xq42.zt();
+	var connect_1 = require_request_Boa4xq42.require_connect();
 	Object.defineProperty(exports, "connect", {
 		enumerable: !0,
 		get: function() {
 			return connect_1.connect;
 		}
 	});
-	var count_1 = require_request_Boa4xq42.Rt();
+	var count_1 = require_request_Boa4xq42.require_count();
 	Object.defineProperty(exports, "count", {
 		enumerable: !0,
 		get: function() {
 			return count_1.count;
 		}
 	});
-	var debounce_1 = require_request_Boa4xq42.Lt();
+	var debounce_1 = require_request_Boa4xq42.require_debounce();
 	Object.defineProperty(exports, "debounce", {
 		enumerable: !0,
 		get: function() {
 			return debounce_1.debounce;
 		}
 	});
-	var debounceTime_1 = require_request_Boa4xq42.It();
+	var debounceTime_1 = require_request_Boa4xq42.require_debounceTime();
 	Object.defineProperty(exports, "debounceTime", {
 		enumerable: !0,
 		get: function() {
 			return debounceTime_1.debounceTime;
 		}
 	});
-	var defaultIfEmpty_1 = require_request_Boa4xq42.Ft();
+	var defaultIfEmpty_1 = require_request_Boa4xq42.require_defaultIfEmpty();
 	Object.defineProperty(exports, "defaultIfEmpty", {
 		enumerable: !0,
 		get: function() {
 			return defaultIfEmpty_1.defaultIfEmpty;
 		}
 	});
-	var delay_1 = require_request_Boa4xq42.At();
+	var delay_1 = require_request_Boa4xq42.require_delay();
 	Object.defineProperty(exports, "delay", {
 		enumerable: !0,
 		get: function() {
 			return delay_1.delay;
 		}
 	});
-	var delayWhen_1 = require_request_Boa4xq42.jt();
+	var delayWhen_1 = require_request_Boa4xq42.require_delayWhen();
 	Object.defineProperty(exports, "delayWhen", {
 		enumerable: !0,
 		get: function() {
 			return delayWhen_1.delayWhen;
 		}
 	});
-	var dematerialize_1 = require_request_Boa4xq42.kt();
+	var dematerialize_1 = require_request_Boa4xq42.require_dematerialize();
 	Object.defineProperty(exports, "dematerialize", {
 		enumerable: !0,
 		get: function() {
 			return dematerialize_1.dematerialize;
 		}
 	});
-	var distinct_1 = require_request_Boa4xq42.Ot();
+	var distinct_1 = require_request_Boa4xq42.require_distinct();
 	Object.defineProperty(exports, "distinct", {
 		enumerable: !0,
 		get: function() {
 			return distinct_1.distinct;
 		}
 	});
-	var distinctUntilChanged_1 = require_request_Boa4xq42.Dt();
+	var distinctUntilChanged_1 = require_request_Boa4xq42.require_distinctUntilChanged();
 	Object.defineProperty(exports, "distinctUntilChanged", {
 		enumerable: !0,
 		get: function() {
 			return distinctUntilChanged_1.distinctUntilChanged;
 		}
 	});
-	var distinctUntilKeyChanged_1 = require_request_Boa4xq42.Et();
+	var distinctUntilKeyChanged_1 = require_request_Boa4xq42.require_distinctUntilKeyChanged();
 	Object.defineProperty(exports, "distinctUntilKeyChanged", {
 		enumerable: !0,
 		get: function() {
 			return distinctUntilKeyChanged_1.distinctUntilKeyChanged;
 		}
 	});
-	var elementAt_1 = require_request_Boa4xq42.wt();
+	var elementAt_1 = require_request_Boa4xq42.require_elementAt();
 	Object.defineProperty(exports, "elementAt", {
 		enumerable: !0,
 		get: function() {
 			return elementAt_1.elementAt;
 		}
 	});
-	var endWith_1 = require_request_Boa4xq42.Ct();
+	var endWith_1 = require_request_Boa4xq42.require_endWith();
 	Object.defineProperty(exports, "endWith", {
 		enumerable: !0,
 		get: function() {
 			return endWith_1.endWith;
 		}
 	});
-	var every_1 = require_request_Boa4xq42.St();
+	var every_1 = require_request_Boa4xq42.require_every();
 	Object.defineProperty(exports, "every", {
 		enumerable: !0,
 		get: function() {
 			return every_1.every;
 		}
 	});
-	var exhaust_1 = require_request_Boa4xq42.yt();
+	var exhaust_1 = require_request_Boa4xq42.require_exhaust();
 	Object.defineProperty(exports, "exhaust", {
 		enumerable: !0,
 		get: function() {
 			return exhaust_1.exhaust;
 		}
 	});
-	var exhaustAll_1 = require_request_Boa4xq42.bt();
+	var exhaustAll_1 = require_request_Boa4xq42.require_exhaustAll();
 	Object.defineProperty(exports, "exhaustAll", {
 		enumerable: !0,
 		get: function() {
 			return exhaustAll_1.exhaustAll;
 		}
 	});
-	var exhaustMap_1 = require_request_Boa4xq42.xt();
+	var exhaustMap_1 = require_request_Boa4xq42.require_exhaustMap();
 	Object.defineProperty(exports, "exhaustMap", {
 		enumerable: !0,
 		get: function() {
 			return exhaustMap_1.exhaustMap;
 		}
 	});
-	var expand_1 = require_request_Boa4xq42.vt();
+	var expand_1 = require_request_Boa4xq42.require_expand();
 	Object.defineProperty(exports, "expand", {
 		enumerable: !0,
 		get: function() {
 			return expand_1.expand;
 		}
 	});
-	var filter_1 = require_request_Boa4xq42.in();
+	var filter_1 = require_request_Boa4xq42.require_filter();
 	Object.defineProperty(exports, "filter", {
 		enumerable: !0,
 		get: function() {
 			return filter_1.filter;
 		}
 	});
-	var finalize_1 = require_request_Boa4xq42._t();
+	var finalize_1 = require_request_Boa4xq42.require_finalize();
 	Object.defineProperty(exports, "finalize", {
 		enumerable: !0,
 		get: function() {
 			return finalize_1.finalize;
 		}
 	});
-	var find_1 = require_request_Boa4xq42.gt();
+	var find_1 = require_request_Boa4xq42.require_find();
 	Object.defineProperty(exports, "find", {
 		enumerable: !0,
 		get: function() {
 			return find_1.find;
 		}
 	});
-	var findIndex_1 = require_request_Boa4xq42.ht();
+	var findIndex_1 = require_request_Boa4xq42.require_findIndex();
 	Object.defineProperty(exports, "findIndex", {
 		enumerable: !0,
 		get: function() {
 			return findIndex_1.findIndex;
 		}
 	});
-	var first_1 = require_request_Boa4xq42.mt();
+	var first_1 = require_request_Boa4xq42.require_first();
 	Object.defineProperty(exports, "first", {
 		enumerable: !0,
 		get: function() {
 			return first_1.first;
 		}
 	});
-	var groupBy_1 = require_request_Boa4xq42.pt();
+	var groupBy_1 = require_request_Boa4xq42.require_groupBy();
 	Object.defineProperty(exports, "groupBy", {
 		enumerable: !0,
 		get: function() {
 			return groupBy_1.groupBy;
 		}
 	});
-	var ignoreElements_1 = require_request_Boa4xq42.Nt();
+	var ignoreElements_1 = require_request_Boa4xq42.require_ignoreElements();
 	Object.defineProperty(exports, "ignoreElements", {
 		enumerable: !0,
 		get: function() {
 			return ignoreElements_1.ignoreElements;
 		}
 	});
-	var isEmpty_1 = require_request_Boa4xq42.ft();
+	var isEmpty_1 = require_request_Boa4xq42.require_isEmpty();
 	Object.defineProperty(exports, "isEmpty", {
 		enumerable: !0,
 		get: function() {
 			return isEmpty_1.isEmpty;
 		}
 	});
-	var last_1 = require_request_Boa4xq42.ut();
+	var last_1 = require_request_Boa4xq42.require_last();
 	Object.defineProperty(exports, "last", {
 		enumerable: !0,
 		get: function() {
 			return last_1.last;
 		}
 	});
-	var map_1 = require_request_Boa4xq42.un();
+	var map_1 = require_request_Boa4xq42.require_map();
 	Object.defineProperty(exports, "map", {
 		enumerable: !0,
 		get: function() {
 			return map_1.map;
 		}
 	});
-	var mapTo_1 = require_request_Boa4xq42.Mt();
+	var mapTo_1 = require_request_Boa4xq42.require_mapTo();
 	Object.defineProperty(exports, "mapTo", {
 		enumerable: !0,
 		get: function() {
 			return mapTo_1.mapTo;
 		}
 	});
-	var materialize_1 = require_request_Boa4xq42.lt();
+	var materialize_1 = require_request_Boa4xq42.require_materialize();
 	Object.defineProperty(exports, "materialize", {
 		enumerable: !0,
 		get: function() {
 			return materialize_1.materialize;
 		}
 	});
-	var max_1 = require_request_Boa4xq42.ct();
+	var max_1 = require_request_Boa4xq42.require_max();
 	Object.defineProperty(exports, "max", {
 		enumerable: !0,
 		get: function() {
 			return max_1.max;
 		}
 	});
-	var merge_1 = require_request_Boa4xq42.it();
+	var merge_1 = require_request_Boa4xq42.require_merge();
 	Object.defineProperty(exports, "merge", {
 		enumerable: !0,
 		get: function() {
 			return merge_1.merge;
 		}
 	});
-	var mergeAll_1 = require_request_Boa4xq42.cn();
+	var mergeAll_1 = require_request_Boa4xq42.require_mergeAll();
 	Object.defineProperty(exports, "mergeAll", {
 		enumerable: !0,
 		get: function() {
 			return mergeAll_1.mergeAll;
 		}
 	});
-	var flatMap_1 = require_request_Boa4xq42.st();
+	var flatMap_1 = require_request_Boa4xq42.require_flatMap();
 	Object.defineProperty(exports, "flatMap", {
 		enumerable: !0,
 		get: function() {
 			return flatMap_1.flatMap;
 		}
 	});
-	var mergeMap_1 = require_request_Boa4xq42.ln();
+	var mergeMap_1 = require_request_Boa4xq42.require_mergeMap();
 	Object.defineProperty(exports, "mergeMap", {
 		enumerable: !0,
 		get: function() {
 			return mergeMap_1.mergeMap;
 		}
 	});
-	var mergeMapTo_1 = require_request_Boa4xq42.ot();
+	var mergeMapTo_1 = require_request_Boa4xq42.require_mergeMapTo();
 	Object.defineProperty(exports, "mergeMapTo", {
 		enumerable: !0,
 		get: function() {
 			return mergeMapTo_1.mergeMapTo;
 		}
 	});
-	var mergeScan_1 = require_request_Boa4xq42.at();
+	var mergeScan_1 = require_request_Boa4xq42.require_mergeScan();
 	Object.defineProperty(exports, "mergeScan", {
 		enumerable: !0,
 		get: function() {
 			return mergeScan_1.mergeScan;
 		}
 	});
-	var mergeWith_1 = require_request_Boa4xq42.rt();
+	var mergeWith_1 = require_request_Boa4xq42.require_mergeWith();
 	Object.defineProperty(exports, "mergeWith", {
 		enumerable: !0,
 		get: function() {
 			return mergeWith_1.mergeWith;
 		}
 	});
-	var min_1 = require_request_Boa4xq42.nt();
+	var min_1 = require_request_Boa4xq42.require_min();
 	Object.defineProperty(exports, "min", {
 		enumerable: !0,
 		get: function() {
 			return min_1.min;
 		}
 	});
-	var multicast_1 = require_request_Boa4xq42.tt();
+	var multicast_1 = require_request_Boa4xq42.require_multicast();
 	Object.defineProperty(exports, "multicast", {
 		enumerable: !0,
 		get: function() {
 			return multicast_1.multicast;
 		}
 	});
-	var observeOn_1 = require_request_Boa4xq42.pn();
+	var observeOn_1 = require_request_Boa4xq42.require_observeOn();
 	Object.defineProperty(exports, "observeOn", {
 		enumerable: !0,
 		get: function() {
 			return observeOn_1.observeOn;
 		}
 	});
-	var onErrorResumeNextWith_1 = require_request_Boa4xq42.et();
+	var onErrorResumeNextWith_1 = require_request_Boa4xq42.require_onErrorResumeNextWith();
 	Object.defineProperty(exports, "onErrorResumeNext", {
 		enumerable: !0,
 		get: function() {
 			return onErrorResumeNextWith_1.onErrorResumeNext;
 		}
 	});
-	var pairwise_1 = require_request_Boa4xq42.$();
+	var pairwise_1 = require_request_Boa4xq42.require_pairwise();
 	Object.defineProperty(exports, "pairwise", {
 		enumerable: !0,
 		get: function() {
@@ -1463,35 +1420,35 @@ var require_partition = /* @__PURE__ */ require_request_Boa4xq42.vn(((exports) =
 			return partition_1.partition;
 		}
 	});
-	var pluck_1 = require_request_Boa4xq42.Q();
+	var pluck_1 = require_request_Boa4xq42.require_pluck();
 	Object.defineProperty(exports, "pluck", {
 		enumerable: !0,
 		get: function() {
 			return pluck_1.pluck;
 		}
 	});
-	var publish_1 = require_request_Boa4xq42.Z();
+	var publish_1 = require_request_Boa4xq42.require_publish();
 	Object.defineProperty(exports, "publish", {
 		enumerable: !0,
 		get: function() {
 			return publish_1.publish;
 		}
 	});
-	var publishBehavior_1 = require_request_Boa4xq42.X();
+	var publishBehavior_1 = require_request_Boa4xq42.require_publishBehavior();
 	Object.defineProperty(exports, "publishBehavior", {
 		enumerable: !0,
 		get: function() {
 			return publishBehavior_1.publishBehavior;
 		}
 	});
-	var publishLast_1 = require_request_Boa4xq42.Y();
+	var publishLast_1 = require_request_Boa4xq42.require_publishLast();
 	Object.defineProperty(exports, "publishLast", {
 		enumerable: !0,
 		get: function() {
 			return publishLast_1.publishLast;
 		}
 	});
-	var publishReplay_1 = require_request_Boa4xq42.J();
+	var publishReplay_1 = require_request_Boa4xq42.require_publishReplay();
 	Object.defineProperty(exports, "publishReplay", {
 		enumerable: !0,
 		get: function() {
@@ -1505,329 +1462,329 @@ var require_partition = /* @__PURE__ */ require_request_Boa4xq42.vn(((exports) =
 			return race_1.race;
 		}
 	});
-	var raceWith_1 = require_request_Boa4xq42.q();
+	var raceWith_1 = require_request_Boa4xq42.require_raceWith();
 	Object.defineProperty(exports, "raceWith", {
 		enumerable: !0,
 		get: function() {
 			return raceWith_1.raceWith;
 		}
 	});
-	var reduce_1 = require_request_Boa4xq42.Yt();
+	var reduce_1 = require_request_Boa4xq42.require_reduce();
 	Object.defineProperty(exports, "reduce", {
 		enumerable: !0,
 		get: function() {
 			return reduce_1.reduce;
 		}
 	});
-	var repeat_1 = require_request_Boa4xq42.K();
+	var repeat_1 = require_request_Boa4xq42.require_repeat();
 	Object.defineProperty(exports, "repeat", {
 		enumerable: !0,
 		get: function() {
 			return repeat_1.repeat;
 		}
 	});
-	var repeatWhen_1 = require_request_Boa4xq42.G();
+	var repeatWhen_1 = require_request_Boa4xq42.require_repeatWhen();
 	Object.defineProperty(exports, "repeatWhen", {
 		enumerable: !0,
 		get: function() {
 			return repeatWhen_1.repeatWhen;
 		}
 	});
-	var retry_1 = require_request_Boa4xq42.W();
+	var retry_1 = require_request_Boa4xq42.require_retry();
 	Object.defineProperty(exports, "retry", {
 		enumerable: !0,
 		get: function() {
 			return retry_1.retry;
 		}
 	});
-	var retryWhen_1 = require_request_Boa4xq42.U();
+	var retryWhen_1 = require_request_Boa4xq42.require_retryWhen();
 	Object.defineProperty(exports, "retryWhen", {
 		enumerable: !0,
 		get: function() {
 			return retryWhen_1.retryWhen;
 		}
 	});
-	var refCount_1 = require_request_Boa4xq42.mn();
+	var refCount_1 = require_request_Boa4xq42.require_refCount();
 	Object.defineProperty(exports, "refCount", {
 		enumerable: !0,
 		get: function() {
 			return refCount_1.refCount;
 		}
 	});
-	var sample_1 = require_request_Boa4xq42.H();
+	var sample_1 = require_request_Boa4xq42.require_sample();
 	Object.defineProperty(exports, "sample", {
 		enumerable: !0,
 		get: function() {
 			return sample_1.sample;
 		}
 	});
-	var sampleTime_1 = require_request_Boa4xq42.V();
+	var sampleTime_1 = require_request_Boa4xq42.require_sampleTime();
 	Object.defineProperty(exports, "sampleTime", {
 		enumerable: !0,
 		get: function() {
 			return sampleTime_1.sampleTime;
 		}
 	});
-	var scan_1 = require_request_Boa4xq42.B();
+	var scan_1 = require_request_Boa4xq42.require_scan();
 	Object.defineProperty(exports, "scan", {
 		enumerable: !0,
 		get: function() {
 			return scan_1.scan;
 		}
 	});
-	var sequenceEqual_1 = require_request_Boa4xq42.z();
+	var sequenceEqual_1 = require_request_Boa4xq42.require_sequenceEqual();
 	Object.defineProperty(exports, "sequenceEqual", {
 		enumerable: !0,
 		get: function() {
 			return sequenceEqual_1.sequenceEqual;
 		}
 	});
-	var share_1 = require_request_Boa4xq42.R();
+	var share_1 = require_request_Boa4xq42.require_share();
 	Object.defineProperty(exports, "share", {
 		enumerable: !0,
 		get: function() {
 			return share_1.share;
 		}
 	});
-	var shareReplay_1 = require_request_Boa4xq42.L();
+	var shareReplay_1 = require_request_Boa4xq42.require_shareReplay();
 	Object.defineProperty(exports, "shareReplay", {
 		enumerable: !0,
 		get: function() {
 			return shareReplay_1.shareReplay;
 		}
 	});
-	var single_1 = require_request_Boa4xq42.I();
+	var single_1 = require_request_Boa4xq42.require_single();
 	Object.defineProperty(exports, "single", {
 		enumerable: !0,
 		get: function() {
 			return single_1.single;
 		}
 	});
-	var skip_1 = require_request_Boa4xq42.F();
+	var skip_1 = require_request_Boa4xq42.require_skip();
 	Object.defineProperty(exports, "skip", {
 		enumerable: !0,
 		get: function() {
 			return skip_1.skip;
 		}
 	});
-	var skipLast_1 = require_request_Boa4xq42.P();
+	var skipLast_1 = require_request_Boa4xq42.require_skipLast();
 	Object.defineProperty(exports, "skipLast", {
 		enumerable: !0,
 		get: function() {
 			return skipLast_1.skipLast;
 		}
 	});
-	var skipUntil_1 = require_request_Boa4xq42.N();
+	var skipUntil_1 = require_request_Boa4xq42.require_skipUntil();
 	Object.defineProperty(exports, "skipUntil", {
 		enumerable: !0,
 		get: function() {
 			return skipUntil_1.skipUntil;
 		}
 	});
-	var skipWhile_1 = require_request_Boa4xq42.M();
+	var skipWhile_1 = require_request_Boa4xq42.require_skipWhile();
 	Object.defineProperty(exports, "skipWhile", {
 		enumerable: !0,
 		get: function() {
 			return skipWhile_1.skipWhile;
 		}
 	});
-	var startWith_1 = require_request_Boa4xq42.j();
+	var startWith_1 = require_request_Boa4xq42.require_startWith();
 	Object.defineProperty(exports, "startWith", {
 		enumerable: !0,
 		get: function() {
 			return startWith_1.startWith;
 		}
 	});
-	var subscribeOn_1 = require_request_Boa4xq42.fn();
+	var subscribeOn_1 = require_request_Boa4xq42.require_subscribeOn();
 	Object.defineProperty(exports, "subscribeOn", {
 		enumerable: !0,
 		get: function() {
 			return subscribeOn_1.subscribeOn;
 		}
 	});
-	var switchAll_1 = require_request_Boa4xq42.k();
+	var switchAll_1 = require_request_Boa4xq42.require_switchAll();
 	Object.defineProperty(exports, "switchAll", {
 		enumerable: !0,
 		get: function() {
 			return switchAll_1.switchAll;
 		}
 	});
-	var switchMap_1 = require_request_Boa4xq42.A();
+	var switchMap_1 = require_request_Boa4xq42.require_switchMap();
 	Object.defineProperty(exports, "switchMap", {
 		enumerable: !0,
 		get: function() {
 			return switchMap_1.switchMap;
 		}
 	});
-	var switchMapTo_1 = require_request_Boa4xq42.O();
+	var switchMapTo_1 = require_request_Boa4xq42.require_switchMapTo();
 	Object.defineProperty(exports, "switchMapTo", {
 		enumerable: !0,
 		get: function() {
 			return switchMapTo_1.switchMapTo;
 		}
 	});
-	var switchScan_1 = require_request_Boa4xq42.D();
+	var switchScan_1 = require_request_Boa4xq42.require_switchScan();
 	Object.defineProperty(exports, "switchScan", {
 		enumerable: !0,
 		get: function() {
 			return switchScan_1.switchScan;
 		}
 	});
-	var take_1 = require_request_Boa4xq42.Pt();
+	var take_1 = require_request_Boa4xq42.require_take();
 	Object.defineProperty(exports, "take", {
 		enumerable: !0,
 		get: function() {
 			return take_1.take;
 		}
 	});
-	var takeLast_1 = require_request_Boa4xq42.dt();
+	var takeLast_1 = require_request_Boa4xq42.require_takeLast();
 	Object.defineProperty(exports, "takeLast", {
 		enumerable: !0,
 		get: function() {
 			return takeLast_1.takeLast;
 		}
 	});
-	var takeUntil_1 = require_request_Boa4xq42.E();
+	var takeUntil_1 = require_request_Boa4xq42.require_takeUntil();
 	Object.defineProperty(exports, "takeUntil", {
 		enumerable: !0,
 		get: function() {
 			return takeUntil_1.takeUntil;
 		}
 	});
-	var takeWhile_1 = require_request_Boa4xq42.T();
+	var takeWhile_1 = require_request_Boa4xq42.require_takeWhile();
 	Object.defineProperty(exports, "takeWhile", {
 		enumerable: !0,
 		get: function() {
 			return takeWhile_1.takeWhile;
 		}
 	});
-	var tap_1 = require_request_Boa4xq42.w();
+	var tap_1 = require_request_Boa4xq42.require_tap();
 	Object.defineProperty(exports, "tap", {
 		enumerable: !0,
 		get: function() {
 			return tap_1.tap;
 		}
 	});
-	var throttle_1 = require_request_Boa4xq42.C();
+	var throttle_1 = require_request_Boa4xq42.require_throttle();
 	Object.defineProperty(exports, "throttle", {
 		enumerable: !0,
 		get: function() {
 			return throttle_1.throttle;
 		}
 	});
-	var throttleTime_1 = require_request_Boa4xq42.S();
+	var throttleTime_1 = require_request_Boa4xq42.require_throttleTime();
 	Object.defineProperty(exports, "throttleTime", {
 		enumerable: !0,
 		get: function() {
 			return throttleTime_1.throttleTime;
 		}
 	});
-	var throwIfEmpty_1 = require_request_Boa4xq42.Tt();
+	var throwIfEmpty_1 = require_request_Boa4xq42.require_throwIfEmpty();
 	Object.defineProperty(exports, "throwIfEmpty", {
 		enumerable: !0,
 		get: function() {
 			return throwIfEmpty_1.throwIfEmpty;
 		}
 	});
-	var timeInterval_1 = require_request_Boa4xq42.x();
+	var timeInterval_1 = require_request_Boa4xq42.require_timeInterval();
 	Object.defineProperty(exports, "timeInterval", {
 		enumerable: !0,
 		get: function() {
 			return timeInterval_1.timeInterval;
 		}
 	});
-	var timeout_1 = require_request_Boa4xq42.dn();
+	var timeout_1 = require_request_Boa4xq42.require_timeout();
 	Object.defineProperty(exports, "timeout", {
 		enumerable: !0,
 		get: function() {
 			return timeout_1.timeout;
 		}
 	});
-	var timeoutWith_1 = require_request_Boa4xq42.b();
+	var timeoutWith_1 = require_request_Boa4xq42.require_timeoutWith();
 	Object.defineProperty(exports, "timeoutWith", {
 		enumerable: !0,
 		get: function() {
 			return timeoutWith_1.timeoutWith;
 		}
 	});
-	var timestamp_1 = require_request_Boa4xq42.y();
+	var timestamp_1 = require_request_Boa4xq42.require_timestamp();
 	Object.defineProperty(exports, "timestamp", {
 		enumerable: !0,
 		get: function() {
 			return timestamp_1.timestamp;
 		}
 	});
-	var toArray_1 = require_request_Boa4xq42.Jt();
+	var toArray_1 = require_request_Boa4xq42.require_toArray();
 	Object.defineProperty(exports, "toArray", {
 		enumerable: !0,
 		get: function() {
 			return toArray_1.toArray;
 		}
 	});
-	var window_1 = require_request_Boa4xq42.v();
+	var window_1 = require_request_Boa4xq42.require_window();
 	Object.defineProperty(exports, "window", {
 		enumerable: !0,
 		get: function() {
 			return window_1.window;
 		}
 	});
-	var windowCount_1 = require_request_Boa4xq42._();
+	var windowCount_1 = require_request_Boa4xq42.require_windowCount();
 	Object.defineProperty(exports, "windowCount", {
 		enumerable: !0,
 		get: function() {
 			return windowCount_1.windowCount;
 		}
 	});
-	var windowTime_1 = require_request_Boa4xq42.g();
+	var windowTime_1 = require_request_Boa4xq42.require_windowTime();
 	Object.defineProperty(exports, "windowTime", {
 		enumerable: !0,
 		get: function() {
 			return windowTime_1.windowTime;
 		}
 	});
-	var windowToggle_1 = require_request_Boa4xq42.h();
+	var windowToggle_1 = require_request_Boa4xq42.require_windowToggle();
 	Object.defineProperty(exports, "windowToggle", {
 		enumerable: !0,
 		get: function() {
 			return windowToggle_1.windowToggle;
 		}
 	});
-	var windowWhen_1 = require_request_Boa4xq42.m();
+	var windowWhen_1 = require_request_Boa4xq42.require_windowWhen();
 	Object.defineProperty(exports, "windowWhen", {
 		enumerable: !0,
 		get: function() {
 			return windowWhen_1.windowWhen;
 		}
 	});
-	var withLatestFrom_1 = require_request_Boa4xq42.p();
+	var withLatestFrom_1 = require_request_Boa4xq42.require_withLatestFrom();
 	Object.defineProperty(exports, "withLatestFrom", {
 		enumerable: !0,
 		get: function() {
 			return withLatestFrom_1.withLatestFrom;
 		}
 	});
-	var zip_1 = require_request_Boa4xq42.d();
+	var zip_1 = require_request_Boa4xq42.require_zip();
 	Object.defineProperty(exports, "zip", {
 		enumerable: !0,
 		get: function() {
 			return zip_1.zip;
 		}
 	});
-	var zipAll_1 = require_request_Boa4xq42.f();
+	var zipAll_1 = require_request_Boa4xq42.require_zipAll();
 	Object.defineProperty(exports, "zipAll", {
 		enumerable: !0,
 		get: function() {
 			return zipAll_1.zipAll;
 		}
 	});
-	var zipWith_1 = require_request_Boa4xq42.u();
+	var zipWith_1 = require_request_Boa4xq42.require_zipWith();
 	Object.defineProperty(exports, "zipWith", {
 		enumerable: !0,
 		get: function() {
 			return zipWith_1.zipWith;
 		}
 	});
-})), import_cjs = require_request_Boa4xq42.l(), import_operators = require_operators();
+})), import_cjs = require_request_Boa4xq42.require_cjs(), import_operators = require_operators();
 /**
 * Coerce \`value\`.
 */
@@ -1854,9 +1811,6 @@ function matchesTemplate(search, template) {
 	else return !1;
 	for (; templateIndex < template.length && template[templateIndex] === "*";) templateIndex++;
 	return templateIndex === template.length;
-}
-function humanize(value) {
-	return value >= 1e3 ? \`\${(value / 1e3).toFixed(1)}s\` : \`\${value}ms\`;
 }
 let globalNamespaces = "";
 function createDebug$1(namespace, options) {
@@ -1896,11 +1850,6 @@ function createDebug$1(namespace, options) {
 	}), debug;
 }
 let names = [], skips = [];
-function enable(namespaces) {
-	globalNamespaces = namespaces, names = [], skips = [];
-	let split = globalNamespaces.trim().replace(/\\s+/g, ",").split(",").filter(Boolean);
-	for (let ns of split) ns[0] === "-" ? skips.push(ns.slice(1)) : names.push(ns);
-}
 /**
 * Returns true if the given mode name is enabled, false otherwise.
 */
@@ -2001,33 +1950,23 @@ const colors = process.stderr.getColorDepth && process.stderr.getColorDepth(env)
 	let prop = key.slice(6).toLowerCase().replace(/_([a-z])/g, (_, k) => k.toUpperCase()), value = env[key], lowerCase = typeof value == "string" && value.toLowerCase();
 	return value = value === "null" ? null : lowerCase === "yes" || lowerCase === "on" || lowerCase === "true" || lowerCase === "enabled" ? !0 : lowerCase === "no" || lowerCase === "off" || lowerCase === "false" || lowerCase === "disabled" ? !1 : Number(value), obj[prop] = value, obj;
 }, Object.create(null));
-/**
-* Is stdout a TTY? Colored output is enabled when \`true\`.
-*/
-function useColors() {
-	return "colors" in inspectOpts ? !!inspectOpts.colors : (0, node_tty.isatty)(process.stderr.fd);
-}
 function getDate() {
 	return inspectOpts.hideDate ? "" : \`\${(/* @__PURE__ */ new Date()).toISOString()} \`;
 }
-/**
-* Adds ANSI color escape codes if enabled.
-*/
-function formatArgs(diff, args) {
-	let { namespace: name, useColors } = this;
-	if (useColors) {
-		let c = this.color, colorCode = \`[3\${c < 8 ? c : \`8;5;\${c}\`}\`, prefix = \`  \${colorCode};1m\${name} [0m\`;
-		args[0] = prefix + args[0].split("\\n").join(\`
-\${prefix}\`), args.push(\`\${colorCode}m+\${this.humanize(diff)}[0m\`);
-	} else args[0] = \`\${getDate()}\${name} \${args[0]}\`;
-}
-function log$1(...args) {
-	process.stderr.write(\`\${(0, node_util.formatWithOptions)(this.inspectOpts, ...args)}
-\`);
-}
 const defaultOptions$1 = {
-	useColors: useColors(),
-	formatArgs,
+	useColors: "colors" in inspectOpts ? !!inspectOpts.colors : (0, node_tty.isatty)(process.stderr.fd),
+	formatArgs: 
+	/**
+	* Adds ANSI color escape codes if enabled.
+	*/
+	function formatArgs(diff, args) {
+		let { namespace: name, useColors } = this;
+		if (useColors) {
+			let c = this.color, colorCode = \`[3\${c < 8 ? c : \`8;5;\${c}\`}\`, prefix = \`  \${colorCode};1m\${name} [0m\`;
+			args[0] = prefix + args[0].split("\\n").join(\`
+\${prefix}\`), args.push(\`\${colorCode}m+\${this.humanize(diff)}[0m\`);
+		} else args[0] = \`\${getDate()}\${name} \${args[0]}\`;
+	},
 	formatters: {
 		/**
 		* Map %o to \`util.inspect()\`, all on a single line.
@@ -2043,14 +1982,19 @@ const defaultOptions$1 = {
 		}
 	},
 	inspectOpts,
-	log: log$1,
-	humanize
+	log: function log$1(...args) {
+		process.stderr.write(\`\${(0, node_util.formatWithOptions)(this.inspectOpts, ...args)}
+\`);
+	},
+	humanize: function humanize(value) {
+		return value >= 1e3 ? \`\${(value / 1e3).toFixed(1)}s\` : \`\${value}ms\`;
+	}
 };
-function createDebug(namespace, options) {
-	let color = (options && options.color) ?? selectColor(colors, namespace);
-	return createDebug$1(namespace, Object.assign(defaultOptions$1, { color }, options));
-}
-enable(env.DEBUG || "");
+(function enable(namespaces) {
+	globalNamespaces = namespaces, names = [], skips = [];
+	let split = globalNamespaces.trim().replace(/\\s+/g, ",").split(",").filter(Boolean);
+	for (let ns of split) ns[0] === "-" ? skips.push(ns.slice(1)) : names.push(ns);
+})(env.DEBUG || "");
 function generateHelpUrl(slug) {
 	return "https://www.sanity.io/help/" + slug;
 }
@@ -2322,7 +2266,7 @@ function connectWithESInstance(es, events) {
 		function onError(evt) {
 			if ("data" in evt) {
 				let [parseError, event] = parseEvent(evt);
-				observer.error(parseError || !event ? new MessageParseError("Unable to parse EventSource error message", { cause: parseError }) : new MessageError(require_isRecord_Kfmt_nk_.t(event.data) && typeof event.data.message == "string" ? event.data.message : "", event));
+				observer.error(parseError || !event ? new MessageParseError("Unable to parse EventSource error message", { cause: parseError }) : new MessageError(require_isRecord_Kfmt_nk_.isRecord(event.data) && typeof event.data.message == "string" ? event.data.message : "", event));
 			} else if (evt.code !== void 0) observer.error(new ConnectionFailedError("EventSource connection failed", { status: evt.code }));
 			else if (es.readyState === es.CLOSED) observer.error(new ConnectionFailedError("EventSource connection failed"));
 			else {
@@ -2340,7 +2284,7 @@ function connectWithESInstance(es, events) {
 			else if (message.type === "channelError") {
 				let tag = new URL(es.url).searchParams.get("tag");
 				observer.error(new ChannelError(extractErrorMessage(event?.data, tag), event.data));
-			} else message.type === "disconnect" ? observer.error(new DisconnectError(\`Server disconnected client: \${require_isRecord_Kfmt_nk_.t(event.data) && typeof event.data.reason == "string" && event.data.reason || "unknown error"}\`)) : isRequestedEvent(message.type) && observer.next({
+			} else message.type === "disconnect" ? observer.error(new DisconnectError(\`Server disconnected client: \${require_isRecord_Kfmt_nk_.isRecord(event.data) && typeof event.data.reason == "string" && event.data.reason || "unknown error"}\`)) : isRequestedEvent(message.type) && observer.next({
 				type: message.type,
 				id: message.lastEventId,
 				...event.data ? { data: event.data } : {}
@@ -2366,13 +2310,13 @@ function parseEvent(message) {
 	}
 }
 function extractErrorMessage(err, tag) {
-	let error = require_isRecord_Kfmt_nk_.t(err) ? err.error : void 0;
+	let error = require_isRecord_Kfmt_nk_.isRecord(err) ? err.error : void 0;
 	if (!error) {
-		let message = require_isRecord_Kfmt_nk_.t(err) ? err.message : void 0;
+		let message = require_isRecord_Kfmt_nk_.isRecord(err) ? err.message : void 0;
 		return typeof message == "string" && message || "Unknown listener error";
 	}
-	if (require_isRecord_Kfmt_nk_.t(error)) {
-		if (require_request_Boa4xq42.s(error)) return require_request_Boa4xq42.a(error, tag);
+	if (require_isRecord_Kfmt_nk_.isRecord(error)) {
+		if (require_request_Boa4xq42.isQueryParseError(error)) return require_request_Boa4xq42.formatQueryParseError(error, tag);
 		if (typeof error.description == "string") return error.description;
 	}
 	return typeof error == "string" ? error : JSON.stringify(error, null, 2);
@@ -2920,7 +2864,7 @@ async function resolveCurrentAuth(config, options = {}) {
 	let timeoutMs = config.timeout === void 0 ? DEFAULT_REQUEST_TIMEOUT_MS : config.timeout;
 	return await resolveAuth(config, options.signal, timeoutMs) ?? {};
 }
-var import_dist = require_dist_BPHpH4Im.t();
+var import_dist = require_dist_BPHpH4Im.require_dist();
 /**
 * Can take a \`result\` JSON from a \`const {result} = client.fetch(query, params, {filterResponse: false})\`
 * and remove all stega-encoded data from it.
@@ -3460,7 +3404,7 @@ function _prepareAuthenticatedRequest(client, options) {
 */
 function _prepareAuthenticatedRequestObservable(client, options) {
 	return new import_cjs.Observable((subscriber) => {
-		let controller = new AbortController(), signal = getStaticAuth(client.config()) === void 0 ? options.signal ? require_request_Boa4xq42.gn([options.signal, controller.signal]) : controller.signal : void 0, settled = !1, emit = (request) => {
+		let controller = new AbortController(), signal = getStaticAuth(client.config()) === void 0 ? options.signal ? require_request_Boa4xq42.anySignal([options.signal, controller.signal]) : controller.signal : void 0, settled = !1, emit = (request) => {
 			settled = !0, subscriber.next(request), subscriber.complete();
 		}, prepared = _prepareAuthenticatedRequest(client, signal ? {
 			...options,
@@ -3515,7 +3459,7 @@ function requestTimeoutMs(request) {
 function _observe(userSignal, run) {
 	return new import_cjs.Observable((subscriber) => {
 		let controller = new AbortController();
-		return run(userSignal ? require_request_Boa4xq42.gn([userSignal, controller.signal]) : controller.signal).then((value) => {
+		return run(userSignal ? require_request_Boa4xq42.anySignal([userSignal, controller.signal]) : controller.signal).then((value) => {
 			subscriber.next(value), subscriber.complete();
 		}, (err) => subscriber.error(err)), () => controller.abort();
 	});
@@ -5023,11 +4967,11 @@ function checkCorsObservable(url, projectId, sentCredentials, fetcher) {
 			if (!signal.aborted && response.ok) return response.text();
 		}).then((text) => {
 			if (signal.aborted) return;
-			let parsed = text === void 0 ? void 0 : JSON.parse(text), result = require_isRecord_Kfmt_nk_.t(parsed) ? parsed.result : void 0;
-			requireCredentials && require_isRecord_Kfmt_nk_.t(result) && result.withCredentials === !1 ? observer.error(new require_request_Boa4xq42.n({
+			let parsed = text === void 0 ? void 0 : JSON.parse(text), result = require_isRecord_Kfmt_nk_.isRecord(parsed) ? parsed.result : void 0;
+			requireCredentials && require_isRecord_Kfmt_nk_.isRecord(result) && result.withCredentials === !1 ? observer.error(new require_request_Boa4xq42.CorsOriginError({
 				projectId,
 				credentials: !0
-			})) : require_isRecord_Kfmt_nk_.t(result) && result.allowed === !1 ? observer.error(new require_request_Boa4xq42.n({
+			})) : require_isRecord_Kfmt_nk_.isRecord(result) && result.allowed === !1 ? observer.error(new require_request_Boa4xq42.CorsOriginError({
 				projectId,
 				credentials: requireCredentials
 			})) : (observer.next(), observer.complete());
@@ -5253,7 +5197,7 @@ function _callback(client, httpRequest, callbackId, outcome, body, options) {
 	}).pipe((0, import_cjs.map)(() => void 0)));
 }
 function isDurableExecution(value) {
-	return require_isRecord_Kfmt_nk_.t(value) && typeof value.executionId == "string" && typeof value.stopTimestamp == "number";
+	return require_isRecord_Kfmt_nk_.isRecord(value) && typeof value.executionId == "string" && typeof value.stopTimestamp == "number";
 }
 /** @internal */
 function _stopExecution(client, httpRequest, functionId, executionId, options) {
@@ -5266,7 +5210,7 @@ function _stopExecution(client, httpRequest, functionId, executionId, options) {
 			timeout: options?.timeout,
 			signal: options?.signal
 		}).pipe((0, import_cjs.map)((body) => {
-			if (require_isRecord_Kfmt_nk_.t(body) && isDurableExecution(body.execution)) return body.execution;
+			if (require_isRecord_Kfmt_nk_.isRecord(body) && isDurableExecution(body.execution)) return body.execution;
 			throw Error("Expected the stopped execution in the response");
 		}));
 	});
@@ -6718,13 +6662,34 @@ var ObservableReleasesClient = class {
 		return _getDataUrl(this, operation, path);
 	}
 };
-/**
-* Create the \`requester\` and \`createClient\` exports, that have environment specific middleware for node and browsers
-* @internal
-*/
-function defineCreateClientExports(envOptions, ClassConstructor) {
-	let defaultRequester = require_request_Boa4xq42.i(envOptions).observable, createClient = (config) => {
-		let { observable: clientRequester, promise: clientRequesterPromise } = require_request_Boa4xq42.i(envOptions, {
+const log = function createDebug(namespace, options) {
+	let color = (options && options.color) ?? selectColor(colors, namespace);
+	return createDebug$1(namespace, Object.assign(defaultOptions$1, { color }, options));
+}("sanity:client"), proxyFetchCache = /* @__PURE__ */ new Map();
+function getProxyFetch(proxyUrl) {
+	let cached = proxyFetchCache.get(proxyUrl);
+	if (cached) return cached;
+	let fetch = require_request_Boa4xq42.createNodeFetch({
+		proxy: proxyUrl,
+		connections: 30
+	});
+	return proxyFetchCache.set(proxyUrl, fetch), fetch;
+}
+let envDefaultFetch;
+const middleware = [require_request_Boa4xq42.debug({
+	log: (message, ...args) => log(message, ...args),
+	verbose: !0
+}), { beforeRequest(opts) {
+	let configLineage = typeof opts.meta?.lineage == "string" ? opts.meta.lineage : void 0, lineage = typeof process < "u" && process.env.X_SANITY_LINEAGE || configLineage;
+	if (!lineage) return opts;
+	let headers = new Headers(opts.headers);
+	return headers.set("x-sanity-lineage", lineage), {
+		...opts,
+		headers
+	};
+} }], exp = function defineCreateClientExports(envOptions, ClassConstructor) {
+	let defaultRequester = require_request_Boa4xq42.defineRequester(envOptions).observable, createClient = (config) => {
+		let { observable: clientRequester, promise: clientRequesterPromise } = require_request_Boa4xq42.defineRequester(envOptions, {
 			ignoreWarnings: config.ignoreWarnings,
 			maxRetries: config.maxRetries,
 			retryDelay: config.retryDelay
@@ -6742,49 +6707,26 @@ function defineCreateClientExports(envOptions, ClassConstructor) {
 		requester: defaultRequester,
 		createClient
 	};
-}
-const log = createDebug("sanity:client"), proxyFetchCache = /* @__PURE__ */ new Map();
-function getProxyFetch(proxyUrl) {
-	let cached = proxyFetchCache.get(proxyUrl);
-	if (cached) return cached;
-	let fetch = require_request_Boa4xq42._n({
-		proxy: proxyUrl,
-		connections: 30
-	});
-	return proxyFetchCache.set(proxyUrl, fetch), fetch;
-}
-let envDefaultFetch;
-/**
-* Exposed via \`EnvironmentOptions.resolveFetch\` so EventSource connections
-* use the same transport as regular requests instead of falling back to
-* \`globalThis.fetch\`. Everything get-it's Node fetch provides then applies
-* to SSE too: the undici dispatcher configuration, an explicit \`proxy\`
-* config (pass the URL), and env-proxy support
-* (\`HTTP_PROXY\`/\`HTTPS_PROXY\`/\`NO_PROXY\`, which Node's own global fetch does
-* not read — that is opt-in via \`NODE_USE_ENV_PROXY\`, and not on our 22.12
-* floor). Reached via the env rather than a direct import so \`get-it/node\`
-* (and with it \`undici\`) stays out of the browser bundle.
-*
-* @internal
-*/
-function resolveFetch(proxyUrl) {
-	return typeof proxyUrl == "string" ? getProxyFetch(proxyUrl) : (envDefaultFetch ??= require_request_Boa4xq42._n(), envDefaultFetch);
-}
-const middleware = [require_request_Boa4xq42.hn({
-	log: (message, ...args) => log(message, ...args),
-	verbose: !0
-}), { beforeRequest(opts) {
-	let configLineage = typeof opts.meta?.lineage == "string" ? opts.meta.lineage : void 0, lineage = typeof process < "u" && process.env.X_SANITY_LINEAGE || configLineage;
-	if (!lineage) return opts;
-	let headers = new Headers(opts.headers);
-	return headers.set("x-sanity-lineage", lineage), {
-		...opts,
-		headers
-	};
-} }], exp = defineCreateClientExports({
+}({
 	headers: { "User-Agent": \`\${name} \${version}\` },
 	middleware,
-	resolveFetch
+	resolveFetch: 
+	/**
+	* Exposed via \`EnvironmentOptions.resolveFetch\` so EventSource connections
+	* use the same transport as regular requests instead of falling back to
+	* \`globalThis.fetch\`. Everything get-it's Node fetch provides then applies
+	* to SSE too: the undici dispatcher configuration, an explicit \`proxy\`
+	* config (pass the URL), and env-proxy support
+	* (\`HTTP_PROXY\`/\`HTTPS_PROXY\`/\`NO_PROXY\`, which Node's own global fetch does
+	* not read — that is opt-in via \`NODE_USE_ENV_PROXY\`, and not on our 22.12
+	* floor). Reached via the env rather than a direct import so \`get-it/node\`
+	* (and with it \`undici\`) stays out of the browser bundle.
+	*
+	* @internal
+	*/
+	function resolveFetch(proxyUrl) {
+		return typeof proxyUrl == "string" ? getProxyFetch(proxyUrl) : envDefaultFetch ??= require_request_Boa4xq42.createNodeFetch();
+	}
 }, SanityClient);
 exp.requester, exp.createClient, exports.RemoveIcon = RemoveIcon, Object.defineProperty(exports, "SanityLogo", {
 	enumerable: !0,
@@ -7026,16 +6968,7 @@ const RemoveIcon = /* @__PURE__ */ forwardRef(function RemoveIcon(props, ref) {
 function generateHelpUrl(slug) {
 	return "https://www.sanity.io/help/" + slug;
 }
-function once(fn) {
-	let didCall = !1, returnValue;
-	return (...args) => (didCall ||= (returnValue = fn(...args), !0), returnValue);
-}
-const createWarningPrinter = (message) => once((...args) => console.warn(message.join(" "), ...args));
-createWarningPrinter(["Because you set \`withCredentials\` to true, we will override your \`useCdn\`", "setting to be false since (cookie-based) credentials are never set on the CDN"]), createWarningPrinter([
-	"Since you haven't set a value for \`useCdn\`, we will deliver content using our",
-	"global, edge-cached API-CDN. If you wish to have content delivered faster, set",
-	"\`useCdn: false\` to use the Live API. Note: You may incur higher costs using the live API."
-]), createWarningPrinter(["The Sanity client is configured with the \`perspective\` set to \`drafts\` or \`previewDrafts\`, which doesn't support the API-CDN.", "The Live API will be used instead. Set \`useCdn: false\` in your configuration to hide this warning."]), createWarningPrinter(["The \`previewDrafts\` perspective has been renamed to  \`drafts\` and will be removed in a future API version"]), createWarningPrinter(["You have configured Sanity client to use a token in the browser. This may cause unintentional security issues.", \`See \${generateHelpUrl("js-client-browser-token")} for more information and how to hide this warning.\`]), createWarningPrinter(["You have configured Sanity client to use a token, but also provided \`withCredentials: true\`.", "This is no longer supported - only token will be used - remove \`withCredentials: true\`."]), createWarningPrinter(["Using the Sanity client without specifying an API version is deprecated.", \`See \${generateHelpUrl("js-client-api-version")}\`]), createWarningPrinter(["The default export of @sanity/client has been deprecated. Use the named export \`createClient\` instead."]), createWarningPrinter(["You have called \`createVersion()\` with a defined \`document\`.", "If you are creating a version of a document that already exists, prefer providing \`baseId\` and \`releaseId\` instead."]), createWarningPrinter(["The \`uri\` request option has been renamed to \`url\`.", "Please update your code to use \`url\` instead. Support for \`uri\` will be removed in a future version."]), createWarningPrinter(["This client is configured with a reactive \`auth\`, so \`client.config().token\` and \`client.config().withCredentials\` are \`undefined\`.", "Use \`await client.getAuth()\` to read the credential the client sends, or subscribe to \`client.observeAuth()\` to follow changes."]), createWarningPrinter(["The \`~experimental_resource\` configuration property has been renamed to \`resource\`.", "Please update your client configuration to use \`resource\` instead. Support for \`~experimental_resource\` will be removed in a future version."]);
+\`\${generateHelpUrl("js-client-browser-token")}\`, \`\${generateHelpUrl("js-client-api-version")}\`;
 /**
 * @internal - it may have breaking changes in any release
 */
@@ -7400,7 +7333,7 @@ export interface IncludedModuleDummy {
 export interface _Dummy {
   field: string;
 }
-declare module "./module2" {
+declare module "./index.js" {
   interface IncludedModuleDummy {
     addedField: string;
   }

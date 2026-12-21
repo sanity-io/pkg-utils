@@ -553,7 +553,9 @@ describe.skipIf(process.platform === 'win32')('cli', () => {
     // The wrapper of the namespace both entries re-export lives in a shared hashed chunk; the
     // wrapper of the `import * as` + `export {}` pattern is declared in the entry itself.
     // Neither can carry a release tag.
-    expect(distIndexDts).toMatch(/import \{ \w+ as inner_d_exports \} from "\.\/inner-[\w-]+\.js"/)
+    expect(distIndexDts).toMatch(
+      /import \{ (?:\w+ as )?inner_d_exports \} from "\.\/inner-[\w-]+\.js"/,
+    )
     expect(distIndexDts).toContain('declare namespace other_d_exports')
     expect(distIndexDts).toContain('inner_d_exports as inner')
     expect(distIndexDts).toContain('other_d_exports as other')
