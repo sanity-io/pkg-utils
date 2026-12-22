@@ -1,5 +1,23 @@
 # @sanity/pkg-utils
 
+## 14.3.7
+
+### Patch Changes
+
+- [#3912](https://github.com/sanity-io/pkg-utils/pull/3912) [`ef43651`](https://github.com/sanity-io/pkg-utils/commit/ef43651f0e657f5ba4fc06d1fd302397d3a158c7) Thanks [@squiggler-app](https://github.com/apps/squiggler-app)! - fix(deps): update dependency globby to v17
+
+- [#3920](https://github.com/sanity-io/pkg-utils/pull/3920) [`21080b5`](https://github.com/sanity-io/pkg-utils/commit/21080b5c27a1274f76c82822366d1700b323ee2e) Thanks [@squiggler-app](https://github.com/apps/squiggler-app)! - fix(deps): update dependency zod-validation-error to ^5.0.1
+
+- [#3928](https://github.com/sanity-io/pkg-utils/pull/3928) [`9d7d9f8`](https://github.com/sanity-io/pkg-utils/commit/9d7d9f881d2ef7c3243b60b5f8ab1fadb4359c39) Thanks [@squiggler-app](https://github.com/apps/squiggler-app)! - fix(deps): update dependency @babel/core to ^7.29.21
+
+- [#3937](https://github.com/sanity-io/pkg-utils/pull/3937) [`ada3975`](https://github.com/sanity-io/pkg-utils/commit/ada39757d23b48f6460d15995a4f8999aeade621) Thanks [@squiggler-app](https://github.com/apps/squiggler-app)! - fix(deps): update dependency tsx to ^4.23.16
+
+- [#3955](https://github.com/sanity-io/pkg-utils/pull/3955) [`95a876f`](https://github.com/sanity-io/pkg-utils/commit/95a876fd8fc1a5beaded40e35e484aad092a2b6d) Thanks [@stipsan](https://github.com/stipsan)! - fix(deps): update dependency chokidar to v6
+
+- [#3968](https://github.com/sanity-io/pkg-utils/pull/3968) [`cc08b89`](https://github.com/sanity-io/pkg-utils/commit/cc08b89e9e3f97e001890e492e210e826beb8e3c) Thanks [@stipsan](https://github.com/stipsan)! - fix(deps): update dependency browserslist to ^4.30.0
+- Updated dependencies [[`2532948`](https://github.com/sanity-io/pkg-utils/commit/25329481cee9ddcafc2ea9c9d961ba760e238f3b), [`9d7d9f8`](https://github.com/sanity-io/pkg-utils/commit/9d7d9f881d2ef7c3243b60b5f8ab1fadb4359c39), [`95a876f`](https://github.com/sanity-io/pkg-utils/commit/95a876fd8fc1a5beaded40e35e484aad092a2b6d), [`cc08b89`](https://github.com/sanity-io/pkg-utils/commit/cc08b89e9e3f97e001890e492e210e826beb8e3c), [`cc08b89`](https://github.com/sanity-io/pkg-utils/commit/cc08b89e9e3f97e001890e492e210e826beb8e3c), [`cc08b89`](https://github.com/sanity-io/pkg-utils/commit/cc08b89e9e3f97e001890e492e210e826beb8e3c), [`3fa3032`](https://github.com/sanity-io/pkg-utils/commit/3fa30326b0f3ea51a4f9a862395b3db69fc136ea)]:
+  - @sanity/tsdown-config@0.36.0
+
 ## 14.3.6
 
 ### Patch Changes

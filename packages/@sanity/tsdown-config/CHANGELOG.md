@@ -1,5 +1,35 @@
 # @sanity/tsdown-config
 
+## 0.36.0
+
+### Minor Changes
+
+- [#3970](https://github.com/sanity-io/pkg-utils/pull/3970) [`3fa3032`](https://github.com/sanity-io/pkg-utils/commit/3fa30326b0f3ea51a4f9a862395b3db69fc136ea) Thanks [@stipsan](https://github.com/stipsan)! - feat: experimental `reactCompiler.experimentalSsrTransform` option
+
+  With `reactServer: true`, it compiles the `react-server` build with the React Compiler's `outputMode: 'ssr'` instead of leaving it uncompiled. `useMemo` calls and `useState` calls with a literal initial value are inlined, effects, refs and DOM event handlers are removed, and `react/compiler-runtime` is never loaded. The `default` build is unchanged.
+
+  ```ts
+  export default defineConfig({
+    reactCompiler: {target: '19', reactServer: true, experimentalSsrTransform: true},
+  })
+  ```
+
+  It is off by default and requires the default `transform: 'oxc'`. `'use client'` modules are left uncompiled, and the build fails if a `'use client'` entry includes other modules that the transform changed.
+
+### Patch Changes
+
+- [#3911](https://github.com/sanity-io/pkg-utils/pull/3911) [`2532948`](https://github.com/sanity-io/pkg-utils/commit/25329481cee9ddcafc2ea9c9d961ba760e238f3b) Thanks [@squiggler-app](https://github.com/apps/squiggler-app)! - fix(deps): update dependency @microsoft/api-extractor to ^7.61.1
+
+- [#3928](https://github.com/sanity-io/pkg-utils/pull/3928) [`9d7d9f8`](https://github.com/sanity-io/pkg-utils/commit/9d7d9f881d2ef7c3243b60b5f8ab1fadb4359c39) Thanks [@squiggler-app](https://github.com/apps/squiggler-app)! - fix(deps): update dependency @babel/core to ^7.29.21
+
+- [#3955](https://github.com/sanity-io/pkg-utils/pull/3955) [`95a876f`](https://github.com/sanity-io/pkg-utils/commit/95a876fd8fc1a5beaded40e35e484aad092a2b6d) Thanks [@stipsan](https://github.com/stipsan)! - fix(deps): update tsdown
+
+- [#3968](https://github.com/sanity-io/pkg-utils/pull/3968) [`cc08b89`](https://github.com/sanity-io/pkg-utils/commit/cc08b89e9e3f97e001890e492e210e826beb8e3c) Thanks [@stipsan](https://github.com/stipsan)! - fix(deps): update dependency @vitejs/plugin-react to ^6.4.0
+
+- [#3968](https://github.com/sanity-io/pkg-utils/pull/3968) [`cc08b89`](https://github.com/sanity-io/pkg-utils/commit/cc08b89e9e3f97e001890e492e210e826beb8e3c) Thanks [@stipsan](https://github.com/stipsan)! - fix(deps): update dependency @microsoft/api-extractor to ^7.61.2
+
+- [#3968](https://github.com/sanity-io/pkg-utils/pull/3968) [`cc08b89`](https://github.com/sanity-io/pkg-utils/commit/cc08b89e9e3f97e001890e492e210e826beb8e3c) Thanks [@stipsan](https://github.com/stipsan)! - fix(deps): update dependency browserslist to ^4.30.0
+
 ## 0.35.6
 
 ### Patch Changes
