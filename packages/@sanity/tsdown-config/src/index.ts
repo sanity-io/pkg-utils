@@ -17,6 +17,7 @@ import {
 } from 'tsdown'
 import type {CssExportsOptions} from './cssExportsOptions.ts'
 import {cssHoistPlugin} from './cssHoistPlugin.ts'
+import {reactCompilerSsrPlugin} from './reactCompilerSsrPlugin.ts'
 import {collectSideEffects, writePackageSideEffects, type SideEffectReason} from './sideEffects.ts'
 import {debugSideEffects, reportSideEffects, sideEffectsDebugPlugin} from './sideEffectsDebug.ts'
 import {sourceSideEffectsPlugin} from './sourceSideEffects.ts'
@@ -334,7 +335,8 @@ export interface ReactCompilerConfigOptions {
    * either output. Pair it with deleting manual `useMemo`/`useCallback` calls from the
    * source: server components stop paying for memoization that can never pay off (they
    * render exactly once), and client components get the compiler's finer-grained
-   * memoization instead.
+   * memoization instead. To compile the `react-server` build with the compiler's SSR output
+   * instead, see {@link ReactCompilerOxcOptions.experimentalSsrTransform}.
    * @defaultValue false
    * @alpha This option is experimental and not covered by semver: it can change behavior or
    * be removed entirely in a minor version.
@@ -379,6 +381,27 @@ export interface ReactCompilerOxcOptions
    * @defaultValue 'oxc'
    */
   transform?: 'oxc'
+  /**
+   * Compile the `react-server` build with the React Compiler's `outputMode: 'ssr'`, instead of
+   * leaving it uncompiled. Requires {@link ReactCompilerConfigOptions.reactServer}; the
+   * `default` build keeps the client output. Named after the same option in
+   * `@vitejs/plugin-react`, see https://github.com/vitejs/vite-plugin-react/pull/1438.
+   *
+   * The SSR output never loads `react/compiler-runtime`. It assumes that components render once
+   * and never hydrate: `useMemo`/`useCallback` calls are inlined, `const [count] = useState(0)`
+   * becomes `const count = 0`, and effects, refs and event handlers on DOM elements are removed.
+   *
+   * That makes it unsafe for code that also runs in a browser. `'use client'` modules are left
+   * uncompiled, and the build fails if a `'use client'` entry includes a module that the
+   * transform changed.
+   *
+   * Not available with `transform: 'babel'`: `babel-plugin-react-compiler` has no stable
+   * release with this output mode.
+   * @defaultValue false
+   * @alpha This option is experimental and not covered by semver: it can change behavior or
+   * be removed entirely in a minor version.
+   */
+  experimentalSsrTransform?: boolean
 }
 
 /**
@@ -533,7 +556,7 @@ export interface PackageOptions extends Pick<
    * `transform` picks the implementation — `'oxc'` (default, requires `oxc-transform-react`)
    * or `'babel'` (requires `babel-plugin-react-compiler`, `@rolldown/plugin-babel` and
    * `@babel/core`), see {@link ReactCompilerBabelOptions} — and `reactServer` adds the
-   * uncompiled `react-server` build, see {@link ReactCompilerConfigOptions.reactServer}.
+   * `react-server` build, see {@link ReactCompilerConfigOptions.reactServer}.
    * @defaultValue false
    */
   reactCompiler?: boolean | ReactCompilerOptions
@@ -628,7 +651,7 @@ export interface PackageOptions extends Pick<
 
 /**
  * With `reactCompiler.reactServer` the config resolves to two tsdown configs: the compiled
- * `default` variant and the uncompiled `react-server` variant.
+ * `default` variant and the `react-server` variant.
  * @public
  */
 export function defineConfig(
@@ -666,9 +689,23 @@ export async function defineConfig(
     )
   }
   const reactCompiler = options.reactCompiler ?? false
+  if (usesSsrTransform(reactCompiler)) {
+    if (reactCompiler.reactServer !== true) {
+      throw new Error(
+        '`reactCompiler.experimentalSsrTransform` only applies to the `react-server` build, so it needs `reactCompiler: {reactServer: true}`.',
+      )
+    }
+    // JS configs bypass the types. The stable babel plugin ignores `outputMode`, and would emit
+    // client output that throws in the `react-server` environment.
+    if ((reactCompiler.transform as string | undefined) === 'babel') {
+      throw new Error(
+        '`reactCompiler.experimentalSsrTransform` is not supported with `transform: "babel"`. Use the default `transform: "oxc"` instead.',
+      )
+    }
+  }
   // `reactCompiler.reactServer` opts into the dual React Server Components build: the same
   // config twice, where the only difference is that React Compiler auto-memoization is applied
-  // to the non-`react-server` variant. Both variants build in one `tsdown` run — tsdown builds
+  // to the non-`react-server` variant (which `experimentalSsrTransform` compiles for SSR). Both variants build in one `tsdown` run — tsdown builds
   // the configs in parallel, cleans the shared `outDir` once before either variant emits, and
   // runs `exports` generation and `publint` per `package.json` only after every build for that
   // package has finished (so the `react-server` files exist by the time they're validated).
@@ -684,7 +721,7 @@ export async function defineConfig(
 /**
  * The build variants {@link defineConfig} produces: the classic single build
  * (`'standalone'`), or — with `reactCompiler.reactServer` — the compiled `'default'` variant
- * and the uncompiled `'react-server'` variant of the dual React Server Components build.
+ * and the `'react-server'` variant of the dual React Server Components build.
  */
 type PackageConfigVariant = 'standalone' | 'default' | 'react-server'
 
@@ -712,9 +749,13 @@ async function resolvePackageConfig(
   const publint = !isReactServer
   const platform = options.platform ?? 'neutral'
   const sourcemap = options.sourcemap ?? true
-  // The React Compiler is what the `react-server` variant exists to avoid: compiled output
-  // loads `react/compiler-runtime`, which throws in the `react-server` environment.
-  const reactCompiler = isReactServer ? false : (options.reactCompiler ?? false)
+  // The React Compiler's client output is what the `react-server` variant exists to avoid: it
+  // loads `react/compiler-runtime`, which throws in the `react-server` environment. The SSR
+  // output doesn't.
+  const reactCompiler =
+    isReactServer && !usesSsrTransform(options.reactCompiler)
+      ? false
+      : (options.reactCompiler ?? false)
   const styledComponents = options.styledComponents ?? false
   // The `react-server` variant skips the analyzer so the two parallel builds don't race on
   // one `analyze-data.md` in the shared `outDir`. The compiled variant is the published
@@ -832,28 +873,36 @@ async function resolvePackageConfig(
       const {
         reactServer: _reactServer,
         transform: _transform,
+        experimentalSsrTransform: _experimentalSsrTransform,
         ...compilerOptions
       } = reactCompilerOptions
       const {default: pluginReact} = await import('@vitejs/plugin-react')
-      const compilerPlugin = pluginReact({
-        compiler: compilerOptions,
-        // Keep the one-pass transform away from rolldown-plugin-dts' generated `.d.ts` modules
-        // (the default include matches them) — it would strip every type, collapsing the
-        // bundled declarations to `export {}`. node_modules is restated because a userland
-        // `exclude` replaces the plugin's default — with both separators, since plain rolldown
-        // (unlike Vite) does not normalize Windows ids to POSIX.
-        exclude: [/[\\/]node_modules[\\/]/, RE_DTS_FILE],
-      }).find((plugin) => plugin.name === 'vite:react-compiler')
-      if (!compilerPlugin) {
-        throw new Error(
-          '`@vitejs/plugin-react` returned no `vite:react-compiler` plugin — the installed version does not support the default `oxc` implementation of the `reactCompiler` option.',
-        )
+      const createCompilerPlugin = (experimentalSsrTransform: boolean): Rolldown.Plugin => {
+        const compilerPlugin = pluginReact({
+          compiler: {...compilerOptions, experimentalSsrTransform},
+          // Keep the one-pass transform away from rolldown-plugin-dts' generated `.d.ts` modules
+          // (the default include matches them) — it would strip every type, collapsing the
+          // bundled declarations to `export {}`. node_modules is restated because a userland
+          // `exclude` replaces the plugin's default — with both separators, since plain rolldown
+          // (unlike Vite) does not normalize Windows ids to POSIX.
+          exclude: [/[\\/]node_modules[\\/]/, RE_DTS_FILE],
+        }).find((plugin) => plugin.name === 'vite:react-compiler')
+        if (!compilerPlugin) {
+          throw new Error(
+            '`@vitejs/plugin-react` returned no `vite:react-compiler` plugin — the installed version does not support the default `oxc` implementation of the `reactCompiler` option.',
+          )
+        }
+        // Vite pins its own rolldown minor and types plugin hooks with a required
+        // `this.environment`; the compiler plugin only reads it optionally, so it runs as-is
+        // under tsdown's rolldown.
+        // oxlint-disable-next-line no-unsafe-type-assertion
+        return compilerPlugin as Rolldown.Plugin
       }
-      // Vite pins its own rolldown minor and types plugin hooks with a required
-      // `this.environment`; the compiler plugin only reads it optionally, so it runs as-is
-      // under tsdown's rolldown.
-      // oxlint-disable-next-line no-unsafe-type-assertion
-      plugins.push(compilerPlugin as Rolldown.Plugin)
+      plugins.push(
+        isReactServer
+          ? reactCompilerSsrPlugin({cwd: cwd ?? process.cwd(), createCompilerPlugin})
+          : createCompilerPlugin(false),
+      )
     }
   }
   if (options.panda) {
@@ -1099,6 +1148,18 @@ async function resolvePackageConfig(
       mangle: false,
     },
   })
+}
+
+/** Whether the `react-server` variant is compiled with the React Compiler's SSR output. */
+function usesSsrTransform(
+  reactCompiler: PackageOptions['reactCompiler'],
+): reactCompiler is ReactCompilerOxcOptions {
+  return (
+    typeof reactCompiler === 'object' &&
+    reactCompiler !== null &&
+    'experimentalSsrTransform' in reactCompiler &&
+    reactCompiler.experimentalSsrTransform === true
+  )
 }
 
 /**

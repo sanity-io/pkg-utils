@@ -137,6 +137,49 @@ Also note the general dual-entrypoint caveat: the two conditions are two module 
 module-scope identity (e.g. `createContext`) is not shared between server and client trees —
 which is exactly the boundary React draws for such libraries anyway.
 
+#### Compiling the `react-server` build (`experimentalSsrTransform`)
+
+The React Compiler also has an SSR output mode, which doesn't use `react/compiler-runtime`. Set
+`experimentalSsrTransform` to run it on the `react-server` build, instead of leaving that build
+uncompiled. The `default` build keeps the client output. It's experimental like `reactServer`, off
+by default, and named after
+[the same option in `@vitejs/plugin-react`](https://github.com/vitejs/vite-plugin-react/pull/1438).
+
+```ts
+export default defineConfig({
+  tsconfig: 'tsconfig.dist.json',
+  reactCompiler: {target: '19', reactServer: true, experimentalSsrTransform: true},
+})
+```
+
+The output assumes that a component renders once and never hydrates:
+
+| Source                                        | `react-server` output |
+| --------------------------------------------- | --------------------- |
+| `useMemo(() => format(value), [value])`       | `format(value)`       |
+| `const [count] = useState(0)`                 | `const count = 0`     |
+| `useEffect`, `useLayoutEffect`                | removed               |
+| `ref` and event handler props on DOM elements | removed               |
+
+Before you turn it on:
+
+- **It speeds up Server Components, not `react-dom/server`.** Only React Server Components resolve
+  the `react-server` condition. Server-side rendering of client components resolves `default`, which
+  has to match what the browser hydrates.
+- **Interactive components can silently stop being interactive.** Without `'use client'`, a
+  component that calls `useState(0)` used to throw in a Server Component. Now it can render as static
+  HTML instead. `useState` calls with an initial value that isn't a literal are kept, and still throw.
+- **`'use client'` modules are left uncompiled**, since bundlers can load a `'use client'` entry of
+  the `react-server` build in the browser. If such an entry includes other modules that the
+  transform changed, the build fails and lists them.
+- **Don't call `setState` during render** in these components. The compiler can inline the state and
+  leave the setter call behind, which throws a `ReferenceError`. Opt such a component out with
+  `'use no memo'`.
+- It needs the default `transform: 'oxc'`. `babel-plugin-react-compiler` has no stable release with
+  this output mode.
+
+#### Typing the dual config
+
 With `reactServer` the config resolves to two tsdown configs, so the
 [isolated declarations annotation](#isolated-declarations) becomes
 `satisfies Promise<UserConfig[]>`.
