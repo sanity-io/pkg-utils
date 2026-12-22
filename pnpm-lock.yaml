@@ -747,8 +747,16 @@ snapshots:
 					"version": "19.3.0",
 				},
 				"@vitejs/plugin-react": {
-					"specifier": "^6.3.1",
-					"version": "6.3.1",
+					"specifier": "^6.4.0",
+					"version": "6.4.0",
+					"with": {
+						"@rolldown/plugin-babel": {
+							"version": "0.3.2",
+							"with": {
+								"@babel/core": "8.1.9",
+							},
+						},
+					},
 				},
 				"react": {
 					"specifier": "^19.3.1",
@@ -790,8 +798,16 @@ snapshots:
 					"version": "19.3.0",
 				},
 				"@vitejs/plugin-react": {
-					"specifier": "^6.3.1",
-					"version": "6.3.1",
+					"specifier": "^6.4.0",
+					"version": "6.4.0",
+					"with": {
+						"@rolldown/plugin-babel": {
+							"version": "0.3.2",
+							"with": {
+								"@babel/core": "8.1.9",
+							},
+						},
+					},
 				},
 				"react": {
 					"specifier": "^19.3.1",
@@ -1122,8 +1138,8 @@ snapshots:
 					"version": "6.0.2",
 				},
 				"@vitejs/plugin-react": {
-					"specifier": "^6.3.1",
-					"version": "6.3.1",
+					"specifier": "^6.4.0",
+					"version": "6.4.0",
 				},
 				"browserslist": {
 					"specifier": "^4.29.6",
@@ -1938,10 +1954,23 @@ snapshots:
 			"dependencies": {
 				"@astrojs/internal-helpers": "0.14.0",
 				"@astrojs/runtime": "0.1.4",
-				"@vitejs/plugin-react": "6.3.1",
+				"@vitejs/plugin-react": {
+					"version": "6.4.0",
+					"with": {
+						"@rolldown/plugin-babel": {
+							"version": "0.3.2",
+							"with": {
+								"@babel/core": "8.1.9",
+							},
+						},
+					},
+				},
 				"entities": "9.0.0",
 				"ultrahtml": "1.7.0",
 			},
+			"unboundPeerDependencies": [
+				"oxc-transform-react",
+			],
 		},
 
 		"@astrojs/react@7.1.10": {
@@ -1987,7 +2016,17 @@ snapshots:
 			"dependencies": {
 				"@astrojs/internal-helpers": "0.14.0",
 				"@astrojs/react-renderer": "0.1.5",
-				"@vitejs/plugin-react": "6.3.1",
+				"@vitejs/plugin-react": {
+					"version": "6.4.0",
+					"with": {
+						"@rolldown/plugin-babel": {
+							"version": "0.3.2",
+							"with": {
+								"@babel/core": "8.1.9",
+							},
+						},
+					},
+				},
 			},
 		},
 
@@ -13472,8 +13511,8 @@ snapshots:
 			],
 		},
 
-		"@rolldown/pluginutils@1.1.1": {
-			"integrity": "sha512-glFIJDvLNDtJhT9qrMFWLPbvS+skxgt4L0K8Ei2YtnhPysAJnsI7nyxSJxKj4ADeKX0OLjC4ntRkwpLOoS3rwA==",
+		"@rolldown/pluginutils@1.1.2": {
+			"integrity": "sha512-9r1cDtD0TxNBF9lVoW3Xj29xy+K+6581w4SN++wpqCDp+PG7i6hL1iU6H3pxy0ULkApALahn4s8uvN/AsKAIWA==",
 		},
 
 		"@rollup/plugin-alias@6.1.0": {
@@ -14286,6 +14325,7 @@ snapshots:
 				},
 				"oxc-transform-react": {
 					"specifier": "*",
+					"version": "0.163.0",
 					"optional": true,
 				},
 				"rolldown": {
@@ -14335,7 +14375,17 @@ snapshots:
 				"@sanity/telemetry": "1.1.0",
 				"@sanity/types": "6.28.2",
 				"@sanity/workbench-cli": "2.23.0",
-				"@vitejs/plugin-react": "6.3.1",
+				"@vitejs/plugin-react": {
+					"version": "6.4.0",
+					"with": {
+						"@rolldown/plugin-babel": {
+							"version": "0.3.2",
+							"with": {
+								"@babel/core": "8.1.9",
+							},
+						},
+					},
+				},
 				"browserslist": "4.29.6",
 				"chokidar": "5.0.0",
 				"cjs-module-lexer": "2.3.0",
@@ -14378,6 +14428,7 @@ snapshots:
 				},
 				"oxc-transform-react": {
 					"specifier": "*",
+					"version": "0.163.0",
 					"optional": true,
 				},
 				"terser": {
@@ -14490,6 +14541,7 @@ snapshots:
 				},
 				"oxc-transform-react": {
 					"specifier": "*",
+					"version": "0.163.0",
 					"optional": true,
 				},
 				"oxfmt": {
@@ -15024,6 +15076,10 @@ snapshots:
 					"version": "0.28.2",
 					"below": true,
 				},
+				"oxc-transform-react": {
+					"version": "0.163.0",
+					"below": true,
+				},
 				"rolldown": {
 					"version": "1.5.1",
 					"below": true,
@@ -15438,6 +15494,10 @@ snapshots:
 					"version": "2.7.0",
 					"below": true,
 				},
+				"oxc-transform-react": {
+					"version": "0.163.0",
+					"below": true,
+				},
 				"react": {
 					"version": "19.3.1",
 					"below": true,
@@ -15477,7 +15537,17 @@ snapshots:
 				"@sanity/cli-core": "3.19.0",
 				"@sanity/sdk": "3.19.0",
 				"@sanity/types": "6.28.2",
-				"@vitejs/plugin-react": "6.3.1",
+				"@vitejs/plugin-react": {
+					"version": "6.4.0",
+					"with": {
+						"@rolldown/plugin-babel": {
+							"version": "0.3.2",
+							"with": {
+								"@babel/core": "8.1.9",
+							},
+						},
+					},
+				},
 				"form-data": "4.0.6",
 				"open": "11.0.4",
 				"rxjs": "7.8.2",
@@ -18145,8 +18215,8 @@ snapshots:
 			"integrity": "sha512-DFOm3Gk78nKDkppQEG5aj8Wj8R8hPKu/xrz4Rtp0AfiaNbZNCoJbxn7VI6iMxqhGeLdUDy/8mTuTWMz/izAtPA==",
 		},
 
-		"@vitejs/plugin-react@6.3.1": {
-			"integrity": "sha512-kYc/mQZ8hnpFXNJXdrbm6kUbLya+V+Q5o3V2j06tR+4lVSyY9Pgx0eBw+eYTVseNUiMY2hr/3PM/EHVOYNKuHw==",
+		"@vitejs/plugin-react@6.4.0": {
+			"integrity": "sha512-U2On1kEbvl6L9okr8m5FMTwYmw/FWRStnoiDDJ0LrQFX7MlwliwaauD8xlBwCRGc+GcqqNdymcKd0fdDpAnbfw==",
 			"engines": {"node": "^20.19.0 || >=22.12.0"},
 			"peerDependencies": {
 				"@rolldown/plugin-babel": {
@@ -18159,7 +18229,8 @@ snapshots:
 					"optional": true,
 				},
 				"oxc-transform-react": {
-					"specifier": ">=0.152.0 <0.157.0",
+					"specifier": ">=0.152.0 <0.165.0",
+					"version": "0.163.0",
 					"optional": true,
 				},
 				"vite": {
@@ -18168,7 +18239,7 @@ snapshots:
 				},
 			},
 			"dependencies": {
-				"@rolldown/pluginutils": "1.1.1",
+				"@rolldown/pluginutils": "1.1.2",
 			},
 			"snapshots": [
 				{
@@ -18178,9 +18249,6 @@ snapshots:
 							"with": {
 								"@babel/core": "7.29.21",
 							},
-						},
-						"oxc-transform-react": {
-							"version": "0.163.0",
 						},
 					},
 				},
@@ -18218,7 +18286,7 @@ snapshots:
 				"@babel/core": "7.29.21",
 				"@babel/plugin-syntax-typescript": "7.29.17",
 				"@babel/plugin-transform-typescript": "7.29.17",
-				"@rolldown/pluginutils": "1.1.1",
+				"@rolldown/pluginutils": "1.1.2",
 				"@vue/babel-plugin-jsx": "2.0.1",
 			},
 		},
@@ -18237,7 +18305,7 @@ snapshots:
 				},
 			},
 			"dependencies": {
-				"@rolldown/pluginutils": "1.1.1",
+				"@rolldown/pluginutils": "1.1.2",
 			},
 		},
 
@@ -27896,7 +27964,7 @@ snapshots:
 			"hasBin": true,
 			"dependencies": {
 				"@oxc-project/types": "0.148.0",
-				"@rolldown/pluginutils": "1.1.1",
+				"@rolldown/pluginutils": "1.1.2",
 			},
 			"optionalDependencies": {
 				"@rolldown/binding-android-arm-eabi": "1.2.7",
@@ -27923,7 +27991,7 @@ snapshots:
 			"hasBin": true,
 			"dependencies": {
 				"@oxc-project/types": "0.161.0",
-				"@rolldown/pluginutils": "1.1.1",
+				"@rolldown/pluginutils": "1.1.2",
 			},
 			"optionalDependencies": {
 				"@rolldown/binding-android-arm-eabi": "1.4.0",
@@ -27951,7 +28019,7 @@ snapshots:
 			"hasBin": true,
 			"dependencies": {
 				"@oxc-project/types": "0.163.0",
-				"@rolldown/pluginutils": "1.1.1",
+				"@rolldown/pluginutils": "1.1.2",
 			},
 			"optionalDependencies": {
 				"@rolldown/binding-android-arm-eabi": "1.5.1",
@@ -28169,6 +28237,10 @@ snapshots:
 				},
 				"jiti": {
 					"version": "2.7.0",
+					"below": true,
+				},
+				"oxc-transform-react": {
+					"version": "0.163.0",
 					"below": true,
 				},
 				"oxfmt": {
@@ -30479,7 +30551,7 @@ snapshots:
 			},
 			"dependencies": {
 				"@jridgewell/remapping": "2.3.5",
-				"@rolldown/pluginutils": "1.1.1",
+				"@rolldown/pluginutils": "1.1.2",
 				"picomatch": "4.0.7",
 				"webpack-virtual-modules": "0.6.2",
 			},
