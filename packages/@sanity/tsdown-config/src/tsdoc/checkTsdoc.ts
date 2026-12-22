@@ -1,4 +1,5 @@
-import {existsSync} from 'node:fs'
+import {existsSync, mkdirSync, mkdtempSync, rmSync} from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import {
   Extractor,
@@ -14,7 +15,7 @@ import {createApiExtractorConfig} from './createApiExtractorConfig.ts'
 import {createTSDocConfig} from './createTSDocConfig.ts'
 import {getExtractMessagesConfig} from './getExtractMessagesConfig.ts'
 import {collectSynthesizedNamespaceWrappers} from './synthesizedNamespaces.ts'
-import type {PackageTsdocOptions} from './types.ts'
+import type {ApiReportEntry, PackageTsdocOptions} from './types.ts'
 
 /** @public */
 export interface CheckTsdocLogger {
@@ -31,7 +32,15 @@ export interface CheckTsdocOptions extends PackageTsdocOptions {
    * Absolute paths to the entry `.d.ts` / `.d.mts` / `.d.cts` files to check.
    * JS-only entries with no declarations are skipped automatically when listed.
    */
-  entryDtsFiles: string[]
+  entryDtsFiles?: string[]
+  /** Declaration per export. Required for API reports. */
+  apiReportEntries?: ApiReportEntry[]
+  /**
+   * Write API reports instead of comparing them. Enable it for one run only, for example with
+   * `updateApiReport: process.env['UPDATE_API_REPORT'] === '1'`.
+   * @defaultValue false
+   */
+  updateApiReport?: boolean
   /**
    * Path to the tsconfig used for the build, relative to `cwd` or absolute.
    * @defaultValue `'tsconfig.json'`
@@ -56,6 +65,48 @@ export interface CheckTsdocResult {
   warningCount: number
 }
 
+function declarationChecks({
+  apiReport,
+  apiReportEntries,
+  entryDtsFiles = [],
+}: CheckTsdocOptions): {dtsFile: string; reportFileName?: string}[] {
+  if (!apiReport) {
+    const files = apiReportEntries
+      ? new Set([...entryDtsFiles, ...apiReportEntries.map(({dtsFile}) => dtsFile)])
+      : entryDtsFiles
+    return Array.from(files, (dtsFile) => ({dtsFile}))
+  }
+  if (!apiReportEntries) throw new Error('API reports require apiReportEntries')
+  const reports = new Map<string, string>()
+  const remaining = new Set(entryDtsFiles)
+  const checks: {dtsFile: string; reportFileName?: string}[] = []
+  for (const {exportPath, dtsFile} of apiReportEntries) {
+    if (exportPath !== '.' && !exportPath.startsWith('./')) {
+      throw new Error(`Invalid API report export path: ${exportPath}`)
+    }
+    const suffix =
+      exportPath === '.'
+        ? ''
+        : `.${encodeURIComponent(exportPath.slice(2)).replaceAll('_', '%5F').replaceAll('%2F', '_').replaceAll('*', '%2A')}`
+    const reportFileName = `<unscopedPackageName>${suffix}.api.md`
+    const key = reportFileName.toLowerCase()
+    if (reports.has(key)) {
+      throw new Error(`API report collision: ${reports.get(key)} and ${exportPath}`)
+    }
+    reports.set(key, exportPath)
+    if (!existsSync(dtsFile)) {
+      throw new Error(`API report for ${exportPath}: declaration file not found: ${dtsFile}`)
+    }
+    checks.push({dtsFile, reportFileName})
+    remaining.delete(dtsFile)
+  }
+  if (!checks.some(({reportFileName}) => reportFileName)) {
+    throw new Error('API reports enabled but no export resolved to a declaration')
+  }
+  for (const dtsFile of remaining) checks.push({dtsFile})
+  return checks
+}
+
 /**
  * Run `@microsoft/api-extractor` against the given entry declaration files to check that TSDoc
  * tags are valid and release tags are correct. Import from `@sanity/tsdown-config/tsdoc`.
@@ -64,13 +115,16 @@ export interface CheckTsdocResult {
 export async function checkTsdoc(options: CheckTsdocOptions): Promise<CheckTsdocResult> {
   const {
     cwd,
-    entryDtsFiles,
+    apiReport,
+    updateApiReport = false,
     bundledPackages,
     customTags = [],
     rules = {},
     logger,
     outDir: outDirOption,
   } = options
+
+  const checks = declarationChecks(options)
 
   const tsconfigPath = path.resolve(cwd, options.tsconfig || 'tsconfig.json')
   const tsconfig = loadTSConfig({cwd, tsconfigPath})
@@ -79,48 +133,67 @@ export async function checkTsdoc(options: CheckTsdocOptions): Promise<CheckTsdoc
   const outDir =
     tsconfig?.options.outDir ??
     (outDirOption ? path.resolve(cwd, outDirOption) : undefined) ??
-    commonParentDir(entryDtsFiles) ??
+    commonParentDir(checks.map(({dtsFile}) => dtsFile)) ??
     path.resolve(cwd, 'dist')
 
   const tsdocConfigFile = await createTSDocConfig({customTags})
   const messagesConfig = getExtractMessagesConfig({rules})
   const allMessages: ExtractorMessage[] = []
 
-  for (const exportPath of entryDtsFiles) {
-    if (!existsSync(exportPath)) continue
+  const changed: string[] = []
+  const reportFolder = path.resolve(
+    cwd,
+    (typeof apiReport === 'object' && apiReport.reportFolder) || 'etc',
+  )
+  const reportTempFolder = apiReport
+    ? mkdtempSync(path.join(os.tmpdir(), 'api-report-'))
+    : undefined
+  try {
+    if (apiReport && updateApiReport) mkdirSync(reportFolder, {recursive: true})
+    for (const {dtsFile, reportFileName} of checks) {
+      if (!existsSync(dtsFile)) continue
 
-    // The declaration bundling pass synthesizes `declare namespace <name>_exports` wrappers
-    // for namespace re-exports and loses the doc comment of the re-export statement, so the
-    // wrappers can never carry a release tag — `ae-missing-release-tag` skips them.
-    // https://github.com/sanity-io/pkg-utils/issues/3281
-    const synthesizedWrappers = collectSynthesizedNamespaceWrappers(exportPath)
-    const relativeDtsPath = path.relative(outDir, exportPath)
-    const extractorConfig = ExtractorConfig.prepare({
-      configObject: createApiExtractorConfig({
-        bundledPackages,
-        distPath: outDir,
-        exportPath,
-        filePath: relativeDtsPath,
-        messages: messagesConfig,
-        projectFolder: cwd,
-        mainEntryPointFilePath: exportPath,
-        tsconfig: tsconfig ?? {options: {}},
-        tsconfigPath,
-      }),
-      configObjectFullPath: undefined,
-      tsdocConfigFile,
-      packageJsonFullPath: path.resolve(cwd, 'package.json'),
-    })
+      // The declaration bundling pass synthesizes `declare namespace <name>_exports` wrappers
+      // for namespace re-exports and loses the doc comment of the re-export statement, so the
+      // wrappers can never carry a release tag — `ae-missing-release-tag` skips them.
+      // https://github.com/sanity-io/pkg-utils/issues/3281
+      const synthesizedWrappers = collectSynthesizedNamespaceWrappers(dtsFile)
+      const relativeDtsPath = path.relative(outDir, dtsFile)
+      const extractorConfig = ExtractorConfig.prepare({
+        configObject: createApiExtractorConfig({
+          apiReport: reportFileName
+            ? {enabled: true, reportFileName, reportFolder, reportTempFolder}
+            : undefined,
+          bundledPackages,
+          distPath: outDir,
+          dtsFile,
+          filePath: relativeDtsPath,
+          messages: messagesConfig,
+          projectFolder: cwd,
+          mainEntryPointFilePath: dtsFile,
+          tsconfig: tsconfig ?? {options: {}},
+          tsconfigPath,
+        }),
+        configObjectFullPath: undefined,
+        tsdocConfigFile,
+        packageJsonFullPath: path.resolve(cwd, 'package.json'),
+      })
 
-    Extractor.invoke(extractorConfig, {
-      localBuild: true,
-      showVerboseMessages: true,
-      messageCallback(message: ExtractorMessage) {
-        message.handled = true
-        if (isSynthesizedNamespaceWrapperMessage(message, synthesizedWrappers)) return
-        allMessages.push(message)
-      },
-    })
+      const result = Extractor.invoke(extractorConfig, {
+        localBuild: !reportFileName || updateApiReport,
+        showVerboseMessages: true,
+        messageCallback(message: ExtractorMessage) {
+          message.handled = true
+          if (isSynthesizedNamespaceWrapperMessage(message, synthesizedWrappers)) return
+          allMessages.push(message)
+        },
+      })
+      if (reportFileName && !updateApiReport && result.apiReportChanged) {
+        changed.push(path.join(reportFolder, extractorConfig.reportConfigs[0]!.fileName))
+      }
+    }
+  } finally {
+    if (reportTempFolder) rmSync(reportTempFolder, {recursive: true, force: true})
   }
 
   const warnings = allMessages.filter((msg) => msg.logLevel === ExtractorLogLevel.Warning)
@@ -130,11 +203,14 @@ export async function checkTsdoc(options: CheckTsdocOptions): Promise<CheckTsdoc
     reportMessages(cwd, logger, warnings, errors)
   }
 
+  const failures: string[] = []
   if (errors.length) {
-    throw new Error(
+    failures.push(
       `TSDoc/release-tag check failed with ${errors.length} error${errors.length === 1 ? '' : 's'}`,
     )
   }
+  if (changed.length) failures.push(`API reports missing or changed:\n${changed.join('\n')}`)
+  if (failures.length) throw new Error(failures.join('\n'))
 
   return {
     messages: allMessages,

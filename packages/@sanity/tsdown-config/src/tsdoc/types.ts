@@ -15,11 +15,29 @@ export interface PackageTsdocCustomTag {
 }
 
 /**
+ * The declaration file an API report is generated from, keyed by its `package.json#exports` path.
+ * @public
+ */
+export interface ApiReportEntry {
+  /** `.` or a subpath such as `./foo/bar`. */
+  exportPath: string
+  /** Absolute path to the declaration file. */
+  dtsFile: string
+}
+
+/**
  * Options for the `tsdoc` option: the `@microsoft/api-extractor` powered TSDoc and release-tag
  * checking that runs after the build (via tsdown's `build:done` hook).
  * @public
  */
 export interface PackageTsdocOptions {
+  /**
+   * Compare an API report per export with the committed files in `etc`, or in the given
+   * package-relative or absolute `reportFolder`. Reports list every exported declaration,
+   * including `@internal`, `@alpha` and `@beta` items.
+   * @defaultValue false
+   */
+  apiReport?: boolean | {reportFolder?: string}
   /**
    * Packages whose types should be treated as part of this project (API Extractor's
    * `bundledPackages`). Usually inferred from `deps.alwaysBundle` string entries; pass

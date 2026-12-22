@@ -271,6 +271,12 @@ Runs [API Extractor](https://api-extractor.com/) during `pkg build` and again du
 `pkg check` to check that TSDoc tags are valid and release tags are correct. Set
 `tsdoc: false` to disable it.
 
+To review changes to your API surface, set `tsdoc: {apiReport: true}` in `package.config.ts`.
+
+Run `pkg build --update-api-report` to create the reports, then review and commit them. Run the same command to accept an intentional API change. Otherwise `pkg build` and `pkg check` compare temporary reports against the committed files and fail if any are missing or have changed. `pkg check` reads the declarations on disk, so rebuild after editing source files. `pkg watch` skips reports. Reports are off by default. `--update-api-report` fails when `tsdoc.apiReport` is not enabled.
+
+Reports list every exported declaration, including `@internal`, `@alpha` and `@beta` items. `true` and `{}` use `etc` in the package root. Set `apiReport: {reportFolder: 'reports'}` to choose another directory (absolute paths work too). For `@scope/example`, `.` produces `example.api.md` and `./foo/bar` produces `example.foo_bar.api.md`. Names are the export subpath, URI-component encoded, with `_` written as `%5F`, `*` as `%2A` and `/` as `_`. Names must be unique even ignoring case. Each export uses its `types` condition or, for dual builds without one, its ESM declaration. A build or check fails when an export has no declaration on disk. Delete the corresponding report yourself when removing an export.
+
 #### `css`
 
 - Type: `PackageCssOptions`

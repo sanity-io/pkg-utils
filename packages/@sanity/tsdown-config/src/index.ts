@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs'
 import {createRequire} from 'node:module'
 import path from 'node:path'
 import {pathToFileURL} from 'node:url'
@@ -20,7 +21,8 @@ import {cssHoistPlugin} from './cssHoistPlugin.ts'
 import {collectSideEffects, writePackageSideEffects, type SideEffectReason} from './sideEffects.ts'
 import {debugSideEffects, reportSideEffects, sideEffectsDebugPlugin} from './sideEffectsDebug.ts'
 import {sourceSideEffectsPlugin} from './sourceSideEffects.ts'
-import type {PackageTsdocOptions} from './tsdoc/types.ts'
+import {canonicalDeclaration, toDtsFile} from './tsdoc/canonicalDeclaration.ts'
+import type {ApiReportEntry, PackageTsdocOptions} from './tsdoc/types.ts'
 
 export type {
   PackageTsdocCustomTag,
@@ -577,6 +579,18 @@ export interface PackageOptions extends Pick<
    */
   tsdoc?: boolean | PackageTsdocOptions
   /**
+   * Write API reports instead of comparing them. Don't commit `true`: every build would then
+   * rewrite the committed reports. Enable it for one run, for example with
+   * `updateApiReport: process.env['UPDATE_API_REPORT'] === '1'`.
+   * @defaultValue false
+   */
+  updateApiReport?: boolean
+  /**
+   * Declaration file per export, for hosts that keep their own export map. Used with
+   * `tsdoc.apiReport` instead of reading `package.json#exports`.
+   */
+  apiReportEntries?: ApiReportEntry[]
+  /**
    * Writes `package.json#sideEffects` after the build from the files the build actually
    * produced: CSS assets, vanilla-extract-style `.css.js` chunks, and every JS file whose
    * emitted code imports a stylesheet (including the self-referential
@@ -1062,6 +1076,8 @@ async function resolvePackageConfig(
                 ? false
                 : {
                     tsdoc: tsdoc === true ? {} : tsdoc,
+                    updateApiReport: options.updateApiReport,
+                    apiReportEntries: options.apiReportEntries,
                     tsconfig,
                     outDir,
                     deps,
@@ -1207,6 +1223,8 @@ function createBuildDoneHooks(options: {
     | false
     | {
         tsdoc: PackageTsdocOptions
+        updateApiReport: PackageOptions['updateApiReport']
+        apiReportEntries: PackageOptions['apiReportEntries']
         tsconfig: UserConfig['tsconfig']
         outDir: UserConfig['outDir']
         deps: UserConfig['deps']
@@ -1231,6 +1249,7 @@ function createBuildDoneHooks(options: {
           : undefined)
   }
 
+  const formats = new Map<string, {pending: Set<string>; files: string[]}>()
   return (hooks) => {
     if (writeSideEffects) {
       hooks.hook('build:done', async ({chunks, options: resolved}) => {
@@ -1275,9 +1294,27 @@ function createBuildDoneHooks(options: {
 
     if (tsdocOptions) {
       const {tsdoc, outDir} = tsdocOptions
+      if (tsdoc.apiReport) {
+        hooks.hook('build:prepare', ({options: resolved}) => {
+          if (resolved.watch) return
+          let group = formats.get(resolved.cwd)
+          if (!group || group.pending.has(resolved.format)) group = {pending: new Set(), files: []}
+          group.pending.add(resolved.format)
+          formats.set(resolved.cwd, group)
+        })
+      }
       hooks.hook('build:done', async ({chunks, options: resolved}) => {
-        const entryDtsFiles = entryDtsFilesFromChunks(chunks)
-        if (entryDtsFiles.length === 0) return
+        const apiReport = !resolved.watch && tsdoc.apiReport
+        let entryDtsFiles = entryDtsFilesFromChunks(chunks)
+        const group = apiReport && formats.get(resolved.cwd)
+        if (group) {
+          group.files.push(...entryDtsFiles)
+          group.pending.delete(resolved.format)
+          if (group.pending.size) return
+          formats.delete(resolved.cwd)
+          entryDtsFiles = group.files
+        }
+        if (entryDtsFiles.length === 0 && !apiReport) return
 
         // Lazy-load the `/tsdoc` entry so `@microsoft/api-extractor` and friends stay out of
         // the root module graph until a build with `tsdoc` enabled actually finishes.
@@ -1285,6 +1322,12 @@ function createBuildDoneHooks(options: {
         await checkTsdoc({
           cwd: resolved.cwd,
           entryDtsFiles,
+          apiReport,
+          updateApiReport: tsdocOptions.updateApiReport,
+          apiReportEntries: apiReport
+            ? (tsdocOptions.apiReportEntries ??
+              reportEntriesFromPackage(resolved.pkg?.packageJsonPath))
+            : undefined,
           tsconfig: tsconfigPath!,
           outDir: outDir ?? resolved.outDir,
           bundledPackages,
@@ -1305,6 +1348,27 @@ function createBuildDoneHooks(options: {
       })
     }
   }
+}
+
+function reportEntriesFromPackage(packageJsonPath: string | undefined): ApiReportEntry[] {
+  if (!packageJsonPath) throw new Error('API reports require a package.json')
+  const pkg: PackageJsonWithPath = JSON.parse(readFileSync(packageJsonPath, 'utf8'))
+  const exports = pkg.publishConfig?.exports ?? pkg.exports
+  const subpaths =
+    exports &&
+    typeof exports === 'object' &&
+    Object.keys(exports).some((key) => key.startsWith('.'))
+      ? exports
+      : {'.': exports}
+  const entries = []
+  for (const [exportPath, value] of Object.entries(subpaths)) {
+    const declaration = canonicalDeclaration(value)
+    // Skip assets such as `./package.json`; a declaration that was not emitted is kept, so the
+    // report check fails naming its export.
+    if (!declaration || !RE_DTS_FILE.test(declaration)) continue
+    entries.push({exportPath, dtsFile: path.resolve(path.dirname(packageJsonPath), declaration)})
+  }
+  return entries
 }
 
 /** Absolute paths of entry declaration chunks emitted by the build. */
@@ -1522,13 +1586,6 @@ function withReactServerCondition(
 /** `./dist/index.js` → `./dist/index.react-server.js` (and `.mjs`/`.cjs` accordingly). */
 function toServerFile(file: string): string {
   return file.replace(RE_JS_FILE, '.react-server.$1')
-}
-
-/** `./dist/index.js` → `./dist/index.d.ts` (`.mjs` → `.d.mts`, `.cjs` → `.d.cts`). */
-function toDtsFile(file: string): string {
-  return file.replace(RE_JS_FILE, (extension) =>
-    extension === '.mjs' ? '.d.mts' : extension === '.cjs' ? '.d.cts' : '.d.ts',
-  )
 }
 
 /**

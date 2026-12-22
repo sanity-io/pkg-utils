@@ -1,3 +1,6 @@
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
 import type {TsdownPlugin, UserConfig} from 'tsdown'
 import {describe, expect, test} from 'vitest'
 import {defineConfig} from '../src/index.ts'
@@ -19,6 +22,109 @@ describe('dts option', () => {
 })
 
 describe('tsdoc option', () => {
+  test(
+    'API reports use types before import and import before require in dual builds',
+    {timeout: 120_000},
+    async () => {
+      const {build} = await import('tsdown')
+      const cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'tsdoc-'))
+      try {
+        await fs.writeFile(
+          path.join(cwd, 'package.json'),
+          JSON.stringify({
+            name: '@scope/example',
+            type: 'module',
+            exports: {
+              '.': {types: './lib/extra.d.cts', import: './lib/index.js'},
+              './foo/bar': {require: './lib/extra.cjs', import: './lib/index.js'},
+            },
+          }),
+        )
+        await fs.writeFile(path.join(cwd, 'tsconfig.json'), '{}')
+        await fs.writeFile(path.join(cwd, 'index.ts'), '/** @public */\nexport const esm = 1')
+        await fs.writeFile(path.join(cwd, 'extra.ts'), '/** @public */\nexport const explicit = 2')
+        const config = await defineConfig({
+          cwd,
+          entry: {index: 'index.ts', extra: 'extra.ts'},
+          format: ['esm', 'cjs'],
+          outDir: 'lib',
+          exports: false,
+          sideEffects: false,
+          dts: true,
+          tsdoc: {apiReport: {reportFolder: 'reports'}},
+          updateApiReport: true,
+        })
+        await build({...config, config: false, publint: false, logLevel: 'silent'})
+        expect(await fs.readFile(path.join(cwd, 'reports/example.api.md'), 'utf8')).toContain(
+          'explicit',
+        )
+        expect(
+          await fs.readFile(path.join(cwd, 'reports/example.foo_bar.api.md'), 'utf8'),
+        ).toContain('esm')
+      } finally {
+        await fs.rm(cwd, {recursive: true, force: true})
+      }
+    },
+  )
+
+  test('API reports require keys, distinguish aliases and allow warnings', async () => {
+    const {checkTsdoc} = await import('../src/tsdoc/checkTsdoc.ts')
+    const cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'tsdoc-'))
+    const dtsFile = path.join(cwd, 'index.d.ts')
+    const reportFolder = path.join(cwd, 'temp')
+    try {
+      await fs.writeFile(path.join(cwd, 'package.json'), '{"name":"example"}')
+      await fs.writeFile(path.join(cwd, 'tsconfig.json'), '{}')
+      await fs.writeFile(dtsFile, 'export declare const value: number')
+      const options = {
+        cwd,
+        apiReport: {reportFolder},
+        entryDtsFiles: [dtsFile],
+        rules: {'ae-missing-release-tag': 'warn' as const},
+      }
+      await expect(checkTsdoc(options)).rejects.toThrow(/apiReportEntries/)
+      const apiReportEntries = [
+        {exportPath: './foo/bar', dtsFile},
+        {exportPath: './foo_bar', dtsFile},
+      ]
+      await checkTsdoc({...options, apiReportEntries, updateApiReport: true})
+      expect((await fs.readdir(reportFolder)).toSorted()).toEqual([
+        'example.foo%5Fbar.api.md',
+        'example.foo_bar.api.md',
+      ])
+      expect((await checkTsdoc({...options, apiReportEntries})).warningCount).toBeGreaterThan(0)
+    } finally {
+      await fs.rm(cwd, {recursive: true, force: true})
+    }
+  })
+
+  test('API reports reject case-insensitive collisions before writing', async () => {
+    const {checkTsdoc} = await import('../src/tsdoc/checkTsdoc.ts')
+    const cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'tsdoc-'))
+    const dtsFile = path.join(cwd, 'index.d.ts')
+    try {
+      await fs.writeFile(path.join(cwd, 'package.json'), '{"name":"example"}')
+      await fs.writeFile(path.join(cwd, 'tsconfig.json'), '{}')
+      await fs.writeFile(dtsFile, 'export declare const value: number')
+      await expect(
+        checkTsdoc({
+          cwd,
+          apiReport: {},
+          updateApiReport: true,
+          entryDtsFiles: [dtsFile],
+          apiReportEntries: [
+            {exportPath: '.', dtsFile},
+            {exportPath: './Foo', dtsFile},
+            {exportPath: './foo', dtsFile},
+          ],
+        }),
+      ).rejects.toThrow(/collision/i)
+      await expect(fs.stat(path.join(cwd, 'etc'))).rejects.toMatchObject({code: 'ENOENT'})
+    } finally {
+      await fs.rm(cwd, {recursive: true, force: true})
+    }
+  })
+
   test('is off by default (sideEffects still registers build:done)', async () => {
     // `sideEffects` defaults to on, so hooks are present even when tsdoc is off.
     expect(typeof (await defineConfig()).hooks).toBe('function')

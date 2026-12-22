@@ -166,6 +166,8 @@ Set `tsdoc: true` to run API Extractor after the build for TSDoc syntax and rele
 This is off by default. It validates emitted entry declarations; it is not a replacement for
 TypeScript type-checking.
 
+`tsdoc: {apiReport: true}` also compares committed API reports in `etc` outside watch mode. Use `apiReport: {reportFolder: 'reports'}` to change the folder. To write reports, run one build with `updateApiReport: process.env['UPDATE_API_REPORT'] === '1'` and `UPDATE_API_REPORT=1`; never commit `updateApiReport: true`. Review and commit the reports; delete reports for removed exports manually.
+
 ## Reach stock tsdown through `mergeConfig`
 
 `PackageOptions` is intentionally smaller than `UserConfig`. For a stock tsdown option it does not

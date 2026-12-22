@@ -37,6 +37,7 @@ const RE_TS_SOURCE = /\.[cm]?tsx?$/
  */
 export async function build(options: {
   cwd: string
+  updateApiReport?: boolean
   emitDeclarationOnly?: boolean
   strict?: boolean
   tsconfig?: string
@@ -79,6 +80,10 @@ export async function build(options: {
 
   warnAboutTsdownConfigFiles(cwd, logger)
 
+  if (options.updateApiReport && !(typeof config?.tsdoc === 'object' && config.tsdoc.apiReport)) {
+    throw new Error('--update-api-report requires tsdoc.apiReport to be enabled')
+  }
+
   const builds = resolveTsdownBuilds(ctx)
 
   let first = true
@@ -95,7 +100,10 @@ export async function build(options: {
     let spinner: ReturnType<typeof createSpinner> | undefined
 
     try {
-      const inlineConfig = await resolveTsdownConfig(ctx, buildDef, {clean: first && clean})
+      const inlineConfig = await resolveTsdownConfig(ctx, buildDef, {
+        clean: first && clean,
+        updateApiReport: options.updateApiReport,
+      })
       // An empty object is not "no entry" to tsdown: it rebuilds `src/index.ts`. Skip the
       // build when a declaration-only `dts.entry` filter excluded every input.
       if (ctx.emitDeclarationOnly && isEmptyRolldownEntry(inlineConfig.entry)) continue

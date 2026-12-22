@@ -4,6 +4,7 @@ import {up as findPkgPath} from 'empathic/package'
 import {loadConfig} from './core/config/loadConfig.ts'
 import type {BuildContext} from './core/contexts/buildContext.ts'
 import {loadPkgWithReporting} from './core/pkg/loadPkgWithReporting.ts'
+import {apiReportEntries, jsFileToDts} from './declarations.ts'
 import {fileExists} from './fileExists.ts'
 import {createLogger} from './logger.ts'
 import {printPackageTree} from './printPackageTree.ts'
@@ -141,11 +142,13 @@ async function checkApiExtractorReleaseTags(ctx: BuildContext) {
     }
   }
 
-  if (entryDtsFiles.length === 0) return
+  if (entryDtsFiles.length === 0 && !tsdoc?.apiReport) return
 
   await checkTsdoc({
     cwd: ctx.cwd,
     entryDtsFiles,
+    apiReport: tsdoc?.apiReport,
+    apiReportEntries: tsdoc?.apiReport ? await apiReportEntries(ctx) : undefined,
     tsconfig: ctx.ts.configPath || 'tsconfig.json',
     outDir: ctx.ts.config?.options.outDir ?? ctx.distPath,
     bundledPackages: ctx.bundledPackages,
@@ -157,13 +160,4 @@ async function checkApiExtractorReleaseTags(ctx: BuildContext) {
       error: (...args) => ctx.logger.error(...args),
     },
   })
-}
-
-/** `./dist/index.js` → `./dist/index.d.ts` (`.mjs` → `.d.mts`, `.cjs` → `.d.cts`). */
-function jsFileToDts(file: string): string | undefined {
-  if (/\.d\.[mc]?ts$/.test(file)) return file
-  if (file.endsWith('.mjs')) return file.replace(/\.mjs$/, '.d.mts')
-  if (file.endsWith('.cjs')) return file.replace(/\.cjs$/, '.d.cts')
-  if (file.endsWith('.js')) return file.replace(/\.js$/, '.d.ts')
-  return undefined
 }

@@ -7,6 +7,7 @@ import {mergeConfig, type InlineConfig, type UserConfig} from 'tsdown'
 import type {PkgConfigOptions} from '../../core/config/types.ts'
 import type {BuildContext} from '../../core/contexts/buildContext.ts'
 import {pkgExtMap} from '../../core/pkg/pkgExt.ts'
+import {apiReportEntries} from '../../declarations.ts'
 import {createExportsComposer} from './composeExports.ts'
 import type {TsdownBuild} from './resolveTsdownBuilds.ts'
 
@@ -41,6 +42,7 @@ export async function resolveTsdownConfig(
      */
     clean: boolean
     watch?: boolean
+    updateApiReport?: boolean
   },
 ): Promise<InlineConfig> {
   const {config, cwd, distPath, pkg} = ctx
@@ -180,6 +182,7 @@ export async function resolveTsdownConfig(
       ? false
       : {
           ...(typeof config?.tsdoc === 'object' ? config.tsdoc : {}),
+          ...(!build.canonical && {apiReport: false}),
           bundledPackages: ctx.bundledPackages,
         }
 
@@ -222,6 +225,9 @@ export async function resolveTsdownConfig(
     // Types-only builds still emit `.d.ts` files that deserve the check; watch mode skips it
     // so a failing TSDoc rule doesn't tear down the watcher on every save.
     tsdoc: options.watch ? false : tsdocOption,
+    updateApiReport: options.updateApiReport,
+    apiReportEntries:
+      tsdocOption && tsdocOption.apiReport ? await apiReportEntries(ctx) : undefined,
     sideEffects: sideEffectsOption,
   })
   if (Array.isArray(baseOrBuilds)) {

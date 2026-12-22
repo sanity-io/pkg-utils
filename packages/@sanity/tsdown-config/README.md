@@ -494,6 +494,16 @@ run it outside the build:
 import {checkTsdoc} from '@sanity/tsdown-config/tsdoc'
 ```
 
+### API reports
+
+Set `tsdoc: {apiReport: true}` to compare an API report per export with the committed files. Reports list every exported declaration, including `@internal`, `@alpha` and `@beta` items.
+
+Builds fail on missing or changed reports and never write them. To create or accept reports, run one build with `updateApiReport` on, for example `updateApiReport: process.env['UPDATE_API_REPORT'] === '1'` in `defineConfig` and `UPDATE_API_REPORT=1 tsdown`. Don't set `updateApiReport: true` in a committed config: every build, including CI, would rewrite the reports. Review and commit the files. Reports are off by default and skipped in watch mode.
+
+`true` and `{}` use `etc` in the package root. `apiReport: {reportFolder: 'reports'}` accepts a package-relative or absolute directory. For `@scope/example`, `.` produces `example.api.md` and `./foo/bar` produces `example.foo_bar.api.md`. Names are the export subpath, URI-component encoded, with `_` written as `%5F`, `*` as `%2A` and `/` as `_`. Names must be unique even ignoring case. Remove obsolete reports manually when deleting exports.
+
+Exports come from `package.json#exports`, each using its `types` condition, else `import`, `default` or `require`. Hosts with their own export map pass `apiReportEntries: [{exportPath: '.', dtsFile: path.resolve(cwd, 'dist/index.d.ts')}]` to `defineConfig` or `checkTsdoc`, and `canonicalDeclaration(exportValue)` from `@sanity/tsdown-config/tsdoc` makes the same choice. The build fails when no export resolves to a declaration or an entry's declaration file is missing.
+
 ## outDir
 
 tsdown's [`outDir` option](https://tsdown.dev/options/output#outdir) is passed through as-is.
