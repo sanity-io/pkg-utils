@@ -57,9 +57,9 @@ async function buildPackage(
       reactCompiler,
     }),
   ].flat()
-  await Promise.all(
-    configs.map((config) => build({...config, config: false, logLevel: 'silent', publint: false})),
-  )
+  for (const config of configs) {
+    await build({...config, config: false, logLevel: 'silent', publint: false})
+  }
   return (fileName) => readFile(path.join(cwd, 'dist', fileName), 'utf8')
 }
 

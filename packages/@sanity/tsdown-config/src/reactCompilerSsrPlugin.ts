@@ -1,3 +1,4 @@
+import {realpathSync} from 'node:fs'
 import path from 'node:path'
 import type {Rolldown} from 'tsdown'
 
@@ -83,8 +84,9 @@ export function reactCompilerSsrPlugin(options: {
         }
       }
       if (unsafe.size === 0) return
+      const cwd = tryRealpath(options.cwd)
       const files = [...unsafe]
-        .map((id) => `  - ${path.relative(options.cwd, id).replaceAll('\\', '/')}`)
+        .map((id) => `  - ${path.relative(cwd, tryRealpath(id)).replaceAll('\\', '/')}`)
         .toSorted()
       this.error(
         [
@@ -117,4 +119,12 @@ function hasUseClientDirective(program: ReturnType<Rolldown.PluginContext['parse
     if (node.directive === 'use client') return true
   }
   return false
+}
+
+function tryRealpath(filePath: string): string {
+  try {
+    return realpathSync(filePath)
+  } catch {
+    return filePath
+  }
 }
