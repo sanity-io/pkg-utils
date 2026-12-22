@@ -1,5 +1,13 @@
 # @sanity/pandacss-tsdown-plugin
 
+## 0.4.3
+
+### Patch Changes
+
+- [#3955](https://github.com/sanity-io/pkg-utils/pull/3955) [`95a876f`](https://github.com/sanity-io/pkg-utils/commit/95a876fd8fc1a5beaded40e35e484aad092a2b6d) Thanks [@stipsan](https://github.com/stipsan)! - fix(deps): update tsdown
+
+- [#3968](https://github.com/sanity-io/pkg-utils/pull/3968) [`cc08b89`](https://github.com/sanity-io/pkg-utils/commit/cc08b89e9e3f97e001890e492e210e826beb8e3c) Thanks [@stipsan](https://github.com/stipsan)! - fix(deps): update panda-css monorepo to ^2.8.0
+
 ## 0.4.2
 
 ### Patch Changes
