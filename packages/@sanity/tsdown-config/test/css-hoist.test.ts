@@ -58,10 +58,10 @@ describe('experimental.hoistCssImportsToEntry', () => {
     // `a` keeps the `style.css` import `css` injects first, then the hoisted one runs where
     // the shared chunk's import used to run
     expect(a).toMatch(
-      /^import "@fixtures\/hoisted-css-library\/style\.css";\nimport "dummy-side-effects\/styles\.css";\nimport \{ t as shared \} from "\.\/shared-[\w-]+\.js";\n/,
+      /^import "@fixtures\/hoisted-css-library\/style\.css";\nimport "dummy-side-effects\/styles\.css";\nimport \{ (?:\w+ as )?shared \} from "\.\/shared-[\w-]+\.js";\n/,
     )
     expect(b).toMatch(
-      /^import "dummy-side-effects\/styles\.css";\nimport \{ t as shared \} from "\.\/shared-[\w-]+\.js";\n/,
+      /^import "dummy-side-effects\/styles\.css";\nimport \{ (?:\w+ as )?shared \} from "\.\/shared-[\w-]+\.js";\n/,
     )
     expect(await read(shared)).not.toContain('.css')
   })

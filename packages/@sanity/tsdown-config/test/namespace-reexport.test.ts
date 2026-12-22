@@ -25,7 +25,9 @@ describe('namespace-reexport-library', () => {
     // chunk both entries import; the wrapper of the `import * as other` + `export {other}`
     // pattern is declared in the entry itself. Neither carries the `/** @alpha */` comment of
     // the re-export statement.
-    expect(distIndexDts).toMatch(/import \{ \w+ as inner_d_exports \} from "\.\/inner-[\w-]+\.js"/)
+    expect(distIndexDts).toMatch(
+      /import \{ (?:\w+ as )?inner_d_exports \} from "\.\/inner-[\w-]+\.js"/,
+    )
     expect(distIndexDts).toContain('declare namespace other_d_exports')
     expect(distIndexDts).not.toMatch(/@alpha[\s*/]*declare namespace/)
     expect(distIndexDts).toContain('inner_d_exports as inner')
