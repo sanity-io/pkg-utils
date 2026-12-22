@@ -130,6 +130,11 @@ additional uncompiled `react-server` variant and adds that export condition. Thi
 creates two module instances across conditions, and is unnecessary for client-only packages that
 ship `'use client'`.
 
+Add `experimentalSsrTransform: true` next to `reactServer: true` to compile the `react-server`
+variant with the compiler's `outputMode: 'ssr'`, which inlines `useMemo` and literal `useState`
+values and removes effects, refs and DOM event handlers. It only speeds up React Server Components,
+not `react-dom/server`, and needs the default Oxc transform. `'use client'` modules stay uncompiled.
+
 ### styled-components
 
 Set `styledComponents: true` to add display names and stable component IDs and to minify tagged
