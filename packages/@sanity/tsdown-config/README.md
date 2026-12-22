@@ -163,15 +163,15 @@ The output assumes that a component renders once and never hydrates:
 
 Before you turn it on:
 
-- **It speeds up Server Components, not `react-dom/server`.** Only React Server Components resolve
-  the `react-server` condition. Server-side rendering of client components resolves `default`, which
-  has to match what the browser hydrates.
+- **It speeds up Server Components, not `react-dom/server`.** Client components never get the SSR
+  output, because their server-rendered HTML has to match what the browser hydrates.
 - **Interactive components can silently stop being interactive.** Without `'use client'`, a
   component that calls `useState(0)` used to throw in a Server Component. Now it can render as static
   HTML instead. `useState` calls with an initial value that isn't a literal are kept, and still throw.
-- **`'use client'` modules are left uncompiled**, since bundlers can load a `'use client'` entry of
-  the `react-server` build in the browser. If such an entry includes other modules that the
-  transform changed, the build fails and lists them.
+- **`'use client'` modules are left uncompiled.** When a Server Component imports a `'use client'`
+  entry, bundlers use its `react-server` file for server rendering and in the browser, so that file
+  has no client memoization either. If such an entry includes other modules that the transform
+  changed, the build fails and lists them.
 - **Don't call `setState` during render** in these components. The compiler can inline the state and
   leave the setter call behind, which throws a `ReferenceError`. Opt such a component out with
   `'use no memo'`.
