@@ -13,10 +13,10 @@ lockfile:
 autoDedupe: true
 
 catalog:
-  '@pandacss/compiler': ^2.7.0
-  '@pandacss/dev': ^2.7.0
-  '@pandacss/transformer': ^2.7.0
-  '@pandacss/vite': ^2.7.0
+  '@pandacss/compiler': ^2.8.0
+  '@pandacss/dev': ^2.8.0
+  '@pandacss/transformer': ^2.8.0
+  '@pandacss/vite': ^2.8.0
   '@sanity/client': ^8.18.0
   '@sanity/icons': ^5.4.1
   '@sanity/logos': ^2.2.6
@@ -24,7 +24,7 @@ catalog:
   '@types/node': ^26.6.12
   '@vitest/browser-playwright': ^5.1.2
   lightningcss: ^1.33.0
-  oxc-transform-react: ^0.163.0
+  oxc-transform-react: ^0.164.0
   playwright: ^1.66.1
   postcss: ^8.5.35
   publint: ^0.3.25
@@ -87,7 +87,6 @@ minimumReleaseAgeExclude:
   - '@vitejs/plugin-react'
   - 'zod@4.6.7'
   - '@rushstack/rig-package@0.7.4'
-  - 'tinyexec@1.5.1'
 minimumReleaseAgeExcludePrune: true
 
 overrides:
@@ -97,6 +96,9 @@ overrides:
   # @oxc-project/types), which makes the plugin types in @sanity/tsdown-config incompatible.
   # Drop it once they accept ~1.4.0.
   'rolldown@~1.3.4': '~1.5.1'
+  # Parcel's JSON parser configures a dialect it never declares, which @lezer/lr rejects since 1.4.14.
+  # Drop it once @mischnic/json-sourcemap has a release newer than 0.1.1 that fixes this.
+  '@mischnic/json-sourcemap>@lezer/lr': 1.4.13
 
 # This is needed for prettier to be able to use the plugin specified by the `@sanity/prettier-config` preset
 publicHoistPattern:
@@ -110,8 +112,11 @@ trustPolicyExclude:
   # trusted-publisher publish, so pnpm flags each 9.x version of these packages as a trust
   # downgrade (nuxt >= 4.6 depends on cssnano ^9.4). Name-level: every future bump trips again.
   - cssnano
+  # Vercel stopped attaching provenance attestations to its releases, so pnpm flags the versions
+  # that @sanity/cli pins as trust downgrades. They still come from Vercel's GitHub trusted publisher.
+  - '@vercel/error-utils@2.2.2'
+  - '@vercel/frameworks@3.35.2'
   - chokidar@4.0.3
   - rxjs@7.8.2
-  - webpack-dev-middleware@7.4.6
 
 trustPolicyExcludePrune: true

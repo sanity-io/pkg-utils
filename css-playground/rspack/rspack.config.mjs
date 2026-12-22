@@ -34,8 +34,11 @@ export default {
           },
         },
       },
+      {
+        // Native CSS handling resolves the producer's self-referential import to the real CSS file.
+        test: /\.css$/,
+        type: 'css/auto',
+      },
     ],
   },
-  // Native CSS handling resolves the producer's self-referential import to the real CSS file.
-  experiments: {css: true},
 }
