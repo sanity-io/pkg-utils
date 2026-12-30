@@ -6,6 +6,12 @@ on:
   schedule:
     - cron: "0 5 * * 1-5" # Weekdays at 05:00 UTC
   workflow_dispatch:
+    inputs:
+      allow-immature-versions:
+        description: "Allow versions younger than minimumReleaseAge. The update PR then adds minimumReleaseAgeExclude entries that need human review, because the release age gate protects against supply-chain worm attacks."
+        type: boolean
+        required: false
+        default: false
 
 concurrency:
   group: ${{ github.workflow }}
@@ -32,6 +38,10 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: lts/*
+      # Left unset otherwise, so that pnpm keeps failing on versions that are too young
+      - name: Allow immature versions
+        if: github.event_name == 'workflow_dispatch' && inputs.allow-immature-versions == true
+        run: echo "PNPM_CONFIG_MINIMUM_RELEASE_AGE_STRICT=false" >> "$GITHUB_ENV"
       - uses: pnpm/update@5bd0720faaf9d3a74c4f8363b069a602a532ac4b # v0.1.1
         with:
           # The app token, unlike GITHUB_TOKEN, lets CI run on the pull request
