@@ -59,7 +59,7 @@
   },
   "browserslist": "extends @sanity/browserslist-config",
   "dependencies": {
-    "@babel/core": "^7.29.21",
+    "@babel/core": "^8.1.9",
     "@rolldown/plugin-babel": "^0.3.2",
     "@sanity/browserslist-config": "^1.0.5",
     "@sanity/parse-package-json": "workspace:^",
@@ -83,14 +83,13 @@
     "rxjs": "^7.8.2",
     "treeify": "^1.1.0",
     "tsdown": "catalog:",
-    "tsx": "^4.23.16",
+    "tsx": "^4.23.18",
     "zod": "^4.6.7",
     "zod-validation-error": "^5.0.1"
   },
   "devDependencies": {
     "@sanity/tsconfig": "workspace:^",
     "@tsdown/css": "catalog:",
-    "@types/babel__core": "^7.20.5",
     "@types/find-config": "^1.0.4",
     "@types/node": "catalog:",
     "@types/parse-github-url": "^1.0.3",
@@ -100,7 +99,7 @@
     "nanoexec": "^1.1.0",
     "oxc-transform-react": "catalog:",
     "parse-github-url": "^1.0.4",
-    "rimraf": "^6.1.5",
+    "rimraf": "^6.1.7",
     "typescript": "catalog:",
     "vitest": "catalog:"
   },
