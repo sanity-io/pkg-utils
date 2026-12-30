@@ -1,5 +1,5 @@
-import {renderInto} from 'sanity-css-test'
 import {render} from '@solidjs/web'
+import {renderInto} from 'sanity-css-test'
 
 function SolidApp() {
   return <p>@css-playground/solidjs</p>
