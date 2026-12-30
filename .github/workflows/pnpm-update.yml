@@ -1,0 +1,74 @@
+name: pnpm update
+
+# Complements Renovate: refreshes everything within the declared ranges, including transitive
+# dependencies, in a single pull request.
+on:
+  schedule:
+    - cron: "0 5 * * 1-5" # Weekdays at 05:00 UTC
+  workflow_dispatch:
+    inputs:
+      allow-immature-versions:
+        description: "Allow versions younger than minimumReleaseAge. The update PR then adds minimumReleaseAgeExclude entries that need human review, because the release age gate protects against supply-chain worm attacks."
+        type: boolean
+        required: false
+        default: false
+
+concurrency:
+  group: ${{ github.workflow }}
+
+permissions:
+  contents: read # for checkout
+
+jobs:
+  update:
+    if: github.repository == 'sanity-io/pkg-utils' # Don't run on forks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/create-github-app-token@v3
+        id: app-token
+        with:
+          client-id: ${{ vars.ECOSPARK_CLIENT_ID }}
+          private-key: ${{ secrets.ECOSPARK_APP_PRIVATE_KEY }}
+          permission-contents: write # to push the update branch
+          permission-pull-requests: write # to open the pull request
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+      - uses: pnpm/update@5bd0720faaf9d3a74c4f8363b069a602a532ac4b # v0.1.1
+        env:
+          # Fail on versions that are too young, unless a manual run opts in to excluding them
+          PNPM_CONFIG_MINIMUM_RELEASE_AGE_STRICT: ${{ github.event_name == 'workflow_dispatch' && inputs.allow-immature-versions == true && 'false' || 'true' }}
+        with:
+          # The app token, unlike GITHUB_TOKEN, lets CI run on the pull request
+          token: ${{ steps.app-token.outputs.token }}
+          base: main
+          update-deps: ranges
+          changesets: true
+          commit-message: "chore(deps): update dependencies (pnpm update)"
+          pr-title: "chore(deps): update dependencies (pnpm update)"
+          # Failures here only warn, so that the pull request still opens and CI reports them.
+          post-update: |
+            if [ -z "$(git status --porcelain)" ]; then
+              echo "No updates, nothing to format or regenerate."
+              exit 0
+            fi
+
+            pnpm format || echo "::warning::pnpm format failed, the pull request may need manual lint fixes"
+            # The app token is not allowed to push workflow changes
+            git restore .github/workflows
+
+            # Only the CLI build output snapshots follow dependency versions. Keep `--update` last:
+            # it takes an optional value, and would swallow the path and update every snapshot.
+            # Building the fixtures also rewrites their package.json files, so stage what should be
+            # kept and discard the rest.
+            git add --all
+            if pnpm build && pnpm exec vitest run packages/@sanity/pkg-utils/test/cli.test.ts --update; then
+              git add packages/@sanity/pkg-utils/test/__snapshots__/cli.test.ts.snap
+            else
+              echo "::warning::Could not regenerate the CLI build output snapshots, leaving them as they are"
+            fi
+            git restore .
