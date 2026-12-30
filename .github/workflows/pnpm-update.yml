@@ -38,11 +38,10 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: lts/*
-      # Left unset otherwise, so that pnpm keeps failing on versions that are too young
-      - name: Allow immature versions
-        if: github.event_name == 'workflow_dispatch' && inputs.allow-immature-versions == true
-        run: echo "PNPM_CONFIG_MINIMUM_RELEASE_AGE_STRICT=false" >> "$GITHUB_ENV"
       - uses: pnpm/update@5bd0720faaf9d3a74c4f8363b069a602a532ac4b # v0.1.1
+        env:
+          # Fail on versions that are too young, unless a manual run opts in to excluding them
+          PNPM_CONFIG_MINIMUM_RELEASE_AGE_STRICT: ${{ github.event_name == 'workflow_dispatch' && inputs.allow-immature-versions == true && 'false' || 'true' }}
         with:
           # The app token, unlike GITHUB_TOKEN, lets CI run on the pull request
           token: ${{ steps.app-token.outputs.token }}
