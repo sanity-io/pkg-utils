@@ -581,6 +581,14 @@
 				"@vitejs/plugin-react": {
 					"specifier": "^6.4.0",
 					"version": "6.4.0",
+					"with": {
+						"@rolldown/plugin-babel": {
+							"version": "0.3.2",
+							"with": {
+								"@babel/core": "8.1.9",
+							},
+						},
+					},
 				},
 				"react": {
 					"specifier": "^19.3.1",
@@ -624,6 +632,14 @@
 				"@vitejs/plugin-react": {
 					"specifier": "^6.4.0",
 					"version": "6.4.0",
+					"with": {
+						"@rolldown/plugin-babel": {
+							"version": "0.3.2",
+							"with": {
+								"@babel/core": "8.1.9",
+							},
+						},
+					},
 				},
 				"react": {
 					"specifier": "^19.3.1",
@@ -791,8 +807,8 @@
 			"name": "@sanity/pkg-utils",
 			"dependencies": {
 				"@babel/core": {
-					"specifier": "^8.1.9",
-					"version": "8.1.9",
+					"specifier": "^7.29.21",
+					"version": "7.29.21",
 				},
 				"@rolldown/plugin-babel": {
 					"specifier": "^0.3.2",
@@ -890,6 +906,10 @@
 			"devDependencies": {
 				"@sanity/tsconfig": "workspace:^",
 				"@tsdown/css": "catalog:",
+				"@types/babel__core": {
+					"specifier": "^7.20.5",
+					"version": "7.20.5",
+				},
 				"@types/find-config": {
 					"specifier": "^1.0.4",
 					"version": "1.0.4",
@@ -981,8 +1001,8 @@
 			},
 			"devDependencies": {
 				"@babel/core": {
-					"specifier": "^8.1.9",
-					"version": "8.1.9",
+					"specifier": "^7.29.21",
+					"version": "7.29.21",
 				},
 				"@rolldown/plugin-babel": {
 					"specifier": "^0.3.2",
@@ -992,6 +1012,10 @@
 				"@sanity/pkg-utils": "workspace:*",
 				"@sanity/tsconfig": "workspace:^",
 				"@tsdown/css": "catalog:",
+				"@types/babel__core": {
+					"specifier": "^7.20.5",
+					"version": "7.20.5",
+				},
 				"babel-plugin-react-compiler": {
 					"specifier": "^1.0.0",
 					"version": "1.0.0",
@@ -1099,8 +1123,8 @@
 		"packages/@sanity/tsdown-config/test/fixtures/react-server-library": {
 			"devDependencies": {
 				"@babel/core": {
-					"specifier": "^8.1.9",
-					"version": "8.1.9",
+					"specifier": "^7.29.21",
+					"version": "7.29.21",
 				},
 				"@rolldown/plugin-babel": {
 					"specifier": "^0.3.2",
@@ -1738,6 +1762,9 @@
 			"peerDependencies": {
 				"@rolldown/plugin-babel": {
 					"version": "0.3.2",
+					"with": {
+						"@babel/core": "8.1.9",
+					},
 					"below": true,
 				},
 				"@types/react": {
@@ -1768,7 +1795,17 @@
 			"dependencies": {
 				"@astrojs/internal-helpers": "0.14.1",
 				"@astrojs/runtime": "0.1.7",
-				"@vitejs/plugin-react": "6.4.0",
+				"@vitejs/plugin-react": {
+					"version": "6.4.0",
+					"with": {
+						"@rolldown/plugin-babel": {
+							"version": "0.3.2",
+							"with": {
+								"@babel/core": "8.1.9",
+							},
+						},
+					},
+				},
 				"entities": "9.0.0",
 				"ultrahtml": "1.7.0",
 			},
@@ -1783,6 +1820,9 @@
 			"peerDependencies": {
 				"@rolldown/plugin-babel": {
 					"version": "0.3.2",
+					"with": {
+						"@babel/core": "8.1.9",
+					},
 					"below": true,
 				},
 				"@types/react": {
@@ -1821,7 +1861,17 @@
 			"dependencies": {
 				"@astrojs/internal-helpers": "0.14.1",
 				"@astrojs/react-renderer": "0.1.6",
-				"@vitejs/plugin-react": "6.4.0",
+				"@vitejs/plugin-react": {
+					"version": "6.4.0",
+					"with": {
+						"@rolldown/plugin-babel": {
+							"version": "0.3.2",
+							"with": {
+								"@babel/core": "8.1.9",
+							},
+						},
+					},
+				},
 			},
 		},
 
@@ -13337,10 +13387,7 @@
 			"integrity": "sha512-nIv2+a7docQQnftHn6WD5cYXQrYBt7ZrbBXq46eGwX4xndGMgvQ00Keb9DUo/g9dUZjZIpkgsi578XdkqJd9gg==",
 			"engines": {"node": ">=22.12.0 || ^24.0.0"},
 			"peerDependencies": {
-				"@babel/core": {
-					"specifier": "^7.29.0 || ^8.0.0-rc.1",
-					"version": "8.1.9",
-				},
+				"@babel/core": "^7.29.0 || ^8.0.0-rc.1",
 				"@babel/plugin-transform-runtime": {
 					"specifier": "^7.29.0 || ^8.0.0-rc.1",
 					"optional": true,
@@ -13364,6 +13411,22 @@
 				"artichokie": "0.4.6",
 				"picomatch": "4.0.7",
 			},
+			"snapshots": [
+				{
+					"peerDependencies": {
+						"@babel/core": {
+							"version": "7.29.21",
+						},
+					},
+				},
+				{
+					"peerDependencies": {
+						"@babel/core": {
+							"version": "8.1.9",
+						},
+					},
+				},
+			],
 		},
 
 		"@rolldown/pluginutils@1.1.2": {
@@ -14243,7 +14306,17 @@
 				"@sanity/telemetry": "1.1.0",
 				"@sanity/types": "7.1.0",
 				"@sanity/workbench-cli": "2.25.0",
-				"@vitejs/plugin-react": "6.4.0",
+				"@vitejs/plugin-react": {
+					"version": "6.4.0",
+					"with": {
+						"@rolldown/plugin-babel": {
+							"version": "0.3.2",
+							"with": {
+								"@babel/core": "8.1.9",
+							},
+						},
+					},
+				},
 				"browserslist": "4.30.0",
 				"chokidar": "6.0.1",
 				"cjs-module-lexer": "2.3.0",
@@ -15315,6 +15388,9 @@
 				},
 				"@rolldown/plugin-babel": {
 					"version": "0.3.2",
+					"with": {
+						"@babel/core": "8.1.9",
+					},
 					"below": true,
 				},
 				"@types/node": {
@@ -15380,7 +15456,17 @@
 				"@sanity/cli-core": "3.21.1",
 				"@sanity/sdk": "3.22.0",
 				"@sanity/types": "7.1.0",
-				"@vitejs/plugin-react": "6.4.0",
+				"@vitejs/plugin-react": {
+					"version": "6.4.0",
+					"with": {
+						"@rolldown/plugin-babel": {
+							"version": "0.3.2",
+							"with": {
+								"@babel/core": "8.1.9",
+							},
+						},
+					},
+				},
 				"form-data": "4.0.7",
 				"open": "11.0.4",
 				"rxjs": "7.8.2",
@@ -16431,7 +16517,7 @@
 				"@babel/generator": "7.29.21",
 				"@babel/parser": "7.29.21",
 				"@babel/types": "7.29.20",
-				"ansis": "4.6.1",
+				"ansis": "4.6.2",
 				"babel-dead-code-elimination": "1.0.12",
 				"diff": "9.0.0",
 				"pathe": "2.0.3",
@@ -18096,7 +18182,6 @@
 			"peerDependencies": {
 				"@rolldown/plugin-babel": {
 					"specifier": "^0.1.7 || ^0.2.0 || ^0.3.0",
-					"version": "0.3.2",
 					"optional": true,
 				},
 				"babel-plugin-react-compiler": {
@@ -18117,6 +18202,28 @@
 			"dependencies": {
 				"@rolldown/pluginutils": "1.1.2",
 			},
+			"snapshots": [
+				{
+					"peerDependencies": {
+						"@rolldown/plugin-babel": {
+							"version": "0.3.2",
+							"with": {
+								"@babel/core": "7.29.21",
+							},
+						},
+					},
+				},
+				{
+					"peerDependencies": {
+						"@rolldown/plugin-babel": {
+							"version": "0.3.2",
+							"with": {
+								"@babel/core": "8.1.9",
+							},
+						},
+					},
+				},
+			],
 		},
 
 		"@vitejs/plugin-vue-jsx@5.1.8": {
@@ -18824,8 +18931,8 @@
 			"engines": {"node": ">=14"},
 		},
 
-		"ansis@4.6.1": {
-			"integrity": "sha512-9t65sqMkQmFgnUfOoohPxiS5Smax/Gl/u4QvNCupaKrjsy4w9Xx7/UIiSSePlFsLfYZgjkjOYFcCmXl3+1ReBg==",
+		"ansis@4.6.2": {
+			"integrity": "sha512-6trINiWJ9ihLLBlRggiE7HRXYA9zHwjHuDiyeP7c6B1epqi5qRISfQ6E8DzVwM/TMl+MiqHIcKllX/SXwmBR4Q==",
 			"engines": {"node": ">=14"},
 		},
 

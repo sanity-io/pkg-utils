@@ -59,7 +59,7 @@
   },
   "browserslist": "extends @sanity/browserslist-config",
   "dependencies": {
-    "@babel/core": "^8.1.9",
+    "@babel/core": "^7.29.21",
     "@rolldown/plugin-babel": "^0.3.2",
     "@sanity/browserslist-config": "^1.0.5",
     "@sanity/parse-package-json": "workspace:^",
@@ -90,6 +90,7 @@
   "devDependencies": {
     "@sanity/tsconfig": "workspace:^",
     "@tsdown/css": "catalog:",
+    "@types/babel__core": "^7.20.5",
     "@types/find-config": "^1.0.4",
     "@types/node": "catalog:",
     "@types/parse-github-url": "^1.0.3",

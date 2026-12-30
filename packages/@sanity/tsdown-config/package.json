@@ -57,12 +57,13 @@
     "rolldown": "~1.6.0"
   },
   "devDependencies": {
-    "@babel/core": "^8.1.9",
+    "@babel/core": "^7.29.21",
     "@rolldown/plugin-babel": "^0.3.2",
     "@sanity/pandacss-tsdown-plugin": "workspace:^",
     "@sanity/pkg-utils": "workspace:^",
     "@sanity/tsconfig": "workspace:^",
     "@tsdown/css": "catalog:",
+    "@types/babel__core": "^7.20.5",
     "babel-plugin-react-compiler": "^1.0.0",
     "oxc-transform-react": "catalog:",
     "tinyexec": "^1.6.0",
