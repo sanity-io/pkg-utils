@@ -1,5 +1,11 @@
 # @sanity/tsdown-config
 
+## 0.36.1
+
+### Patch Changes
+
+- [#3990](https://github.com/sanity-io/pkg-utils/pull/3990) [`79a4867`](https://github.com/sanity-io/pkg-utils/commit/79a486765a9a2d617ae60796e7c6e2ba87d2cfc3) Thanks [@stipsan](https://github.com/stipsan)! - fix(deps): update `tsdown` to ^0.23.13, `rolldown` to ~1.6.0, `tsx` to ^4.23.18, `@microsoft/api-extractor` to ^7.61.3 and `package-manager-detector` to ^1.11.0
+
 ## 0.36.0
 
 ### Minor Changes
