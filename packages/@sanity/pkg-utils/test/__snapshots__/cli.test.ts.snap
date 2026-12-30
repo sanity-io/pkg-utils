@@ -118,9 +118,13 @@ export { version };
 `;
 
 exports[`cli > should build \`multi-export\` package > ./dist/index.cjs 1`] = `
-"Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" }), exports.defineConfig = function defineConfig(options) {
+"Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" }), exports.defineConfig = 
+/** @public */
+function defineConfig(options) {
 	return options;
-}, exports.definePlugin = function definePlugin(plugin) {
+}, exports.definePlugin = 
+/** @public */
+function definePlugin(plugin) {
 	return plugin;
 };
 
@@ -167,7 +171,9 @@ export { defineConfig, definePlugin };
 exports[`cli > should build \`multi-export\` package > ./dist/plugin.cjs 1`] = `
 "Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
 let multi_export = require("multi-export");
-exports.plugin = function plugin() {
+exports.plugin = 
+/** @public */
+function plugin() {
 	return (0, multi_export.definePlugin)({ name: "plugin" });
 };
 
@@ -214,7 +220,9 @@ export { version };
 exports[`cli > should build \`node-condition\` package > ./dist/index.node.cjs 1`] = `
 "Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
 let node_fs = require("node:fs");
-exports.readPackageJson = function readPackageJson(filePath) {
+exports.readPackageJson = 
+/** @public */
+function readPackageJson(filePath) {
 	return (0, node_fs.readFileSync)(filePath, "utf-8");
 }, exports.version = "1.0.0";
 
@@ -345,14 +353,6 @@ const Input = forwardRef(function Input(props, forwardedRef) {
 		year: 1963
 	}
 ], promises = /* @__PURE__ */ new Map(), cache = /* @__PURE__ */ new Map();
-function fetchSearchResults(query) {
-	if (cache.has(query)) return cache.get(query);
-	if (promises.has(query)) throw promises.get(query);
-	let promise = getSearchResults(query.trim().toLowerCase()).then((result) => {
-		cache.set(query, result);
-	});
-	throw promises.set(query, promise), promise;
-}
 async function getSearchResults(lowerQuery) {
 	return await new Promise((resolve) => {
 		setTimeout(resolve, 500);
@@ -367,7 +367,14 @@ function SearchResults(t0) {
 	if ($[0] !== query) {
 		t2 = Symbol.for("react.early_return_sentinel");
 		bb0: {
-			let albums = fetchSearchResults(query);
+			let albums = function fetchSearchResults(query) {
+				if (cache.has(query)) return cache.get(query);
+				if (promises.has(query)) throw promises.get(query);
+				let promise = getSearchResults(query.trim().toLowerCase()).then((result) => {
+					cache.set(query, result);
+				});
+				throw promises.set(query, promise), promise;
+			}(query);
 			if (albums.length === 0) {
 				let t3 = /* @__PURE__ */ jsxs("i", { children: [
 					"\\"",
@@ -653,7 +660,9 @@ const ColorInput = lazy(() => import("./ColorInput-bfddc94a.js")), colorType = d
 	type: "string",
 	title: "Color",
 	components: { input: ColorInput }
-}), colorInput = definePlugin({
+}), 
+/** @public */
+colorInput = definePlugin({
 	name: "@sanity/color-input",
 	schema: { types: [colorType] }
 });
@@ -900,7 +909,9 @@ const RemoveIcon = /* @__PURE__ */ (0, react.forwardRef)(function RemoveIcon(pro
 			strokeLinejoin: "round"
 		})
 	});
-}), DRAFTS_PREFIX = "drafts.", VERSION_PREFIX = "versions.";
+}), 
+/** @internal */
+DRAFTS_PREFIX = "drafts.", VERSION_PREFIX = "versions.";
 /** @internal */
 function isDraftId(id) {
 	return id.startsWith(DRAFTS_PREFIX);
@@ -1806,7 +1817,7 @@ function selectColor(colors, namespace) {
 */
 function matchesTemplate(search, template) {
 	let searchIndex = 0, templateIndex = 0, starIndex = -1, matchIndex = 0;
-	for (; searchIndex < search.length;) if (templateIndex < template.length && (template[templateIndex] === search[searchIndex] || template[templateIndex] === "*")) template[templateIndex] === "*" ? (starIndex = templateIndex, matchIndex = searchIndex, templateIndex++) : (searchIndex++, templateIndex++);
+	for (; searchIndex < search.length;) if (templateIndex < template.length && (template[templateIndex] === search[searchIndex] || template[templateIndex] === "*")) template[templateIndex] === "*" ? (starIndex = templateIndex, matchIndex = searchIndex) : searchIndex++, templateIndex++;
 	else if (starIndex !== -1) templateIndex = starIndex + 1, matchIndex++, searchIndex = matchIndex;
 	else return !1;
 	for (; templateIndex < template.length && template[templateIndex] === "*";) templateIndex++;
@@ -1962,9 +1973,9 @@ const defaultOptions$1 = {
 	function formatArgs(diff, args) {
 		let { namespace: name, useColors } = this;
 		if (useColors) {
-			let c = this.color, colorCode = \`[3\${c < 8 ? c : \`8;5;\${c}\`}\`, prefix = \`  \${colorCode};1m\${name} [0m\`;
+			let c = this.color, colorCode = \`\\x1B[3\${c < 8 ? c : \`8;5;\${c}\`}\`, prefix = \`  \${colorCode};1m\${name} \\x1B[0m\`;
 			args[0] = prefix + args[0].split("\\n").join(\`
-\${prefix}\`), args.push(\`\${colorCode}m+\${this.humanize(diff)}[0m\`);
+\${prefix}\`), args.push(\`\${colorCode}m+\${this.humanize(diff)}\\x1B[0m\`);
 		} else args[0] = \`\${getDate()}\${name} \${args[0]}\`;
 	},
 	formatters: {
@@ -2712,7 +2723,6 @@ function applyAuth(request, auth) {
 function hasAuthorizationHeader(headers) {
 	return Object.keys(headers).some((name) => name.toLowerCase() === "authorization");
 }
-const DEFAULT_REQUEST_TIMEOUT_MS = 3e5;
 /**
 * Project the public request options (\`timeout: 0\` to disable,
 * \`withCredentials\`, \`maxRedirects\`, the function/object-form \`fetch\`, ...)
@@ -2739,7 +2749,7 @@ function requestOptions(config, overrides = {}) {
 	};
 	overrides.method && (request.method = overrides.method), overrides.body !== void 0 && (request.body = overrides.body), overrides.query && (request.query = expandQueryArrays(overrides.query)), overrides.signal && (request.signal = overrides.signal), overrides.withCredentials && (request.credentials = "include"), typeof overrides.maxRedirects == "number" && (request.redirect = overrides.maxRedirects === 0 ? "manual" : "follow");
 	let timeout = overrides.timeout === void 0 ? config.timeout : overrides.timeout;
-	request.timeout = timeout === void 0 ? DEFAULT_REQUEST_TIMEOUT_MS : timeout !== 0 && timeout, overrides.useAbortSignal === !1 && !request.signal && (request.timeout = typeof request.timeout == "number" && request.timeout > 0 && {
+	request.timeout = timeout === void 0 ? 3e5 : timeout !== 0 && timeout, overrides.useAbortSignal === !1 && !request.signal && (request.timeout = typeof request.timeout == "number" && request.timeout > 0 && {
 		total: request.timeout,
 		signal: !1
 	});
@@ -2861,7 +2871,7 @@ function resolveAuth(config, signal, timeoutMs) {
 * @internal
 */
 async function resolveCurrentAuth(config, options = {}) {
-	let timeoutMs = config.timeout === void 0 ? DEFAULT_REQUEST_TIMEOUT_MS : config.timeout;
+	let timeoutMs = config.timeout === void 0 ? 3e5 : config.timeout;
 	return await resolveAuth(config, options.signal, timeoutMs) ?? {};
 }
 var import_dist = require_dist_BPHpH4Im.require_dist();
@@ -3771,7 +3781,7 @@ function optionsFromFile(opts, file) {
 		contentType: file.type
 	}, opts);
 }
-var name = "@sanity/client", version = "8.18.0", defaults_default = (obj, defaults) => Object.keys(defaults).concat(Object.keys(obj)).reduce((target, prop) => (target[prop] = obj[prop] === void 0 ? defaults[prop] : obj[prop], target), {});
+var version = "8.18.0", defaults_default = (obj, defaults) => Object.keys(defaults).concat(Object.keys(obj)).reduce((target, prop) => (target[prop] = obj[prop] === void 0 ? defaults[prop] : obj[prop], target), {});
 const pick = (obj, props) => props.reduce((selection, prop) => (obj[prop] === void 0 || (selection[prop] = obj[prop]), selection), {}), REQUIRED_GLOBALS = [
 	"Event",
 	"EventTarget",
@@ -6687,7 +6697,12 @@ const middleware = [require_request_Boa4xq42.debug({
 		...opts,
 		headers
 	};
-} }], exp = function defineCreateClientExports(envOptions, ClassConstructor) {
+} }], exp = (
+/**
+* Create the \`requester\` and \`createClient\` exports, that have environment specific middleware for node and browsers
+* @internal
+*/
+function defineCreateClientExports(envOptions, ClassConstructor) {
 	let defaultRequester = require_request_Boa4xq42.defineRequester(envOptions).observable, createClient = (config) => {
 		let { observable: clientRequester, promise: clientRequesterPromise } = require_request_Boa4xq42.defineRequester(envOptions, {
 			ignoreWarnings: config.ignoreWarnings,
@@ -6707,8 +6722,8 @@ const middleware = [require_request_Boa4xq42.debug({
 		requester: defaultRequester,
 		createClient
 	};
-}({
-	headers: { "User-Agent": \`\${name} \${version}\` },
+})({
+	headers: { "User-Agent": \`@sanity/client \${version}\` },
 	middleware,
 	resolveFetch: 
 	/**

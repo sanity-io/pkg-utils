@@ -94,7 +94,7 @@ describe('bundle-analyzer-library', () => {
 
     expect(report).toContain('# Bundle Analysis Report')
     expect(report).toContain('## Quick Summary')
-    expect(report).toContain('## Largest Modules by Output Contribution')
+    expect(report).toContain('## Largest Modules by Rendered Size')
     expect(report).toContain('## Entry Point Analysis')
     // The fixture's helper module must appear so the report is analyzing this package, not
     // an empty graph
