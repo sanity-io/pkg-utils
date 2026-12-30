@@ -45,6 +45,7 @@ jobs:
         with:
           # The app token, unlike GITHUB_TOKEN, lets CI run on the pull request
           token: ${{ steps.app-token.outputs.token }}
+          branch: chore/update-dependencies
           base: main
           update-deps: ranges
           changesets: true
@@ -72,3 +73,16 @@ jobs:
               echo "::warning::Could not regenerate the CLI build output snapshots, leaving them as they are"
             fi
             git restore .
+      - name: Enable automerge on Pull Request
+        env:
+          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # `--head` also matches branches with the same name in forks, which must never be merged
+          pr_number=$(gh pr list --head chore/update-dependencies --base main --state open \
+            --json number,isCrossRepository --jq 'map(select(.isCrossRepository | not)) | .[0].number // empty')
+          if [ -z "$pr_number" ]; then
+            echo "No open update pull request."
+            exit 0
+          fi
+          gh pr merge --squash --auto "$pr_number"
